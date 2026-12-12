@@ -1,0 +1,4824 @@
+{
+  "task_source_schema_version": 1,
+  "cc_feedback_profile": "cc-feedback-2611",
+  "project_domain": "系统与存储",
+  "project_subdirection": "运行态黑盒剖析与原地热修",
+  "supported_task_types": [
+    "功能开发",
+    "代码重构",
+    "功能优化",
+    "依赖升级与迁移",
+    "质量保障",
+    "项目维护",
+    "技术讨论",
+    "问题排查与诊断",
+    "部署运维",
+    "泛Agent需求"
+  ],
+  "type_coverage": {
+    "功能开发": {
+      "reason": "多来源和跨包交付可利用分段、摘要与原件目录",
+      "status": "supported",
+      "source_anchors": [
+        "sail/delta/lookup.py",
+        "sail/wire/encoder.py"
+      ]
+    },
+    "Bugfix": {
+      "reason": "双档收包、并发改版、错误退出及回退未见契约违例",
+      "status": "no_verified_defect",
+      "source_anchors": [
+        "sail/live/service.py"
+      ]
+    },
+    "代码重构": {
+      "reason": "接单和履约、包解析和展开可分层，须保留席位归还和原字节",
+      "status": "supported",
+      "source_anchors": [
+        "sail/live/service.py",
+        "sail/wire/encoder.py",
+        "sail/delta/restore.py"
+      ]
+    },
+    "功能优化": {
+      "reason": "按块匹配、选源和复原已有实际接收方",
+      "status": "supported",
+      "source_anchors": [
+        "sail/delta/lookup.py",
+        "sail/delta/restore.py"
+      ]
+    },
+    "依赖升级与迁移": {
+      "reason": "PS01 存在真实字节兼容边界，可向新载体迁移",
+      "status": "supported",
+      "source_anchors": [
+        "sail/wire/encoder.py",
+        "sail/delta/restore.py"
+      ]
+    },
+    "质量保障": {
+      "reason": "并发请求与变更时间可交叉核对",
+      "status": "supported",
+      "source_anchors": [
+        "sail/live/process.py",
+        "sail/live/service.py"
+      ]
+    },
+    "项目维护": {
+      "reason": "旧包交接涉及内容等价与目录撤件的不同约束",
+      "status": "supported",
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/delta/restore.py"
+      ]
+    },
+    "技术讨论": {
+      "reason": "档位影响不同分布下的内存和时延",
+      "status": "supported",
+      "source_anchors": [
+        "sail/delta/lookup.py",
+        "sail/live/process.py"
+      ]
+    },
+    "问题排查与诊断": {
+      "reason": "同大小异源与复写的处理差距有两端观测",
+      "status": "supported",
+      "source_anchors": [
+        "sail/live/process.py",
+        "sail/delta/lookup.py"
+      ]
+    },
+    "部署运维": {
+      "reason": "受限容器有实际并发席位、进程和内存预算",
+      "status": "supported",
+      "source_anchors": [
+        "sail/live/process.py",
+        "sail/live/service.py",
+        "Dockerfile"
+      ]
+    },
+    "泛Agent需求": {
+      "reason": "独立交接可按实收包、已撤件、当前摘要整理可用材料",
+      "status": "supported",
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/wire/encoder.py"
+      ]
+    }
+  },
+  "prompt_contract": {
+    "schema_version": 1,
+    "mode": "integrated",
+    "baseline_tier": "deep-task-ready",
+    "generation_scope": {
+      "mode": "all_supported"
+    },
+    "maximum_project_prompts": 10,
+    "minimum_active_prompts": {},
+    "minimum_anchors": {
+      "功能开发": 15,
+      "代码重构": 15,
+      "功能优化": 15,
+      "依赖升级与迁移": 15,
+      "质量保障": 15,
+      "项目维护": 15,
+      "技术讨论": 15,
+      "问题排查与诊断": 15,
+      "部署运维": 15,
+      "泛Agent需求": 15
+    },
+    "capacity_floor": {
+      "modules": 8,
+      "workflows": 10,
+      "mechanisms": 8,
+      "entities": 8,
+      "state_machines": 5,
+      "extension_seams": 12,
+      "tension_points": 10
+    }
+  },
+  "entities": [
+    {
+      "id": "image",
+      "label": "原件",
+      "relations": [
+        "edition"
+      ],
+      "invariants": [
+        "原件摘要取全部字节"
+      ]
+    },
+    {
+      "id": "edition",
+      "label": "件号",
+      "relations": [
+        "image"
+      ],
+      "invariants": [
+        "新件号不复用"
+      ]
+    },
+    {
+      "id": "portion",
+      "label": "分块",
+      "relations": [
+        "image"
+      ],
+      "invariants": [
+        "末块保留实际长度"
+      ]
+    },
+    {
+      "id": "span",
+      "label": "来源段",
+      "relations": [
+        "portion"
+      ],
+      "invariants": [
+        "原文与引用不能混并"
+      ]
+    },
+    {
+      "id": "packet",
+      "label": "传输包",
+      "relations": [
+        "span"
+      ],
+      "invariants": [
+        "包尾校验覆盖头与全部段"
+      ]
+    },
+    {
+      "id": "ticket",
+      "label": "接单号",
+      "relations": [
+        "edition"
+      ],
+      "invariants": [
+        "接单时固定输入"
+      ]
+    },
+    {
+      "id": "policy",
+      "label": "检索策略",
+      "relations": [
+        "ticket"
+      ],
+      "invariants": [
+        "退回也产生新代"
+      ]
+    },
+    {
+      "id": "sample",
+      "label": "样本",
+      "relations": [
+        "image"
+      ],
+      "invariants": [
+        "按样式和块数可再生"
+      ]
+    },
+    {
+      "id": "window",
+      "label": "负载窗口",
+      "relations": [
+        "ticket"
+      ],
+      "invariants": [
+        "按实收耗时计"
+      ]
+    },
+    {
+      "id": "receipt",
+      "label": "完成记录",
+      "relations": [
+        "ticket"
+      ],
+      "invariants": [
+        "按结束次序保留"
+      ]
+    }
+  ],
+  "state_machines": [
+    {
+      "subject": "image",
+      "states": [
+        "received",
+        "verified"
+      ],
+      "transitions": [
+        "received->verified"
+      ],
+      "invariants": [
+        "原件摘要取全部字节"
+      ]
+    },
+    {
+      "subject": "edition",
+      "states": [
+        "current",
+        "detached"
+      ],
+      "transitions": [
+        "current->detached"
+      ],
+      "invariants": [
+        "新件号不复用"
+      ]
+    },
+    {
+      "subject": "packet",
+      "states": [
+        "received",
+        "parsed",
+        "reconstructed"
+      ],
+      "transitions": [
+        "received->parsed",
+        "parsed->reconstructed"
+      ],
+      "invariants": [
+        "包尾校验覆盖头与全部段"
+      ]
+    },
+    {
+      "subject": "ticket",
+      "states": [
+        "active",
+        "completed",
+        "failed"
+      ],
+      "transitions": [
+        "active->completed",
+        "active->failed"
+      ],
+      "invariants": [
+        "接单时固定输入"
+      ]
+    },
+    {
+      "subject": "policy",
+      "states": [
+        "compact",
+        "rapid"
+      ],
+      "transitions": [
+        "compact->rapid",
+        "rapid->compact"
+      ],
+      "invariants": [
+        "退回也产生新代"
+      ]
+    },
+    {
+      "subject": "window",
+      "states": [
+        "compact",
+        "cross",
+        "rapid",
+        "return",
+        "after"
+      ],
+      "transitions": [
+        "compact->cross",
+        "cross->rapid",
+        "rapid->return",
+        "return->after"
+      ],
+      "invariants": [
+        "按实收耗时计"
+      ]
+    },
+    {
+      "subject": "receipt",
+      "states": [
+        "retained",
+        "evicted"
+      ],
+      "transitions": [
+        "retained->evicted"
+      ],
+      "invariants": [
+        "按结束次序保留"
+      ]
+    }
+  ],
+  "capability_families": [
+    {
+      "family": "样本派生",
+      "occupied_by": [
+        "sample"
+      ],
+      "available": true
+    },
+    {
+      "family": "容量核算",
+      "occupied_by": [
+        "image"
+      ],
+      "available": true
+    },
+    {
+      "family": "版本接替",
+      "occupied_by": [
+        "edition"
+      ],
+      "available": true
+    },
+    {
+      "family": "撤件释放",
+      "occupied_by": [
+        "edition"
+      ],
+      "available": true
+    },
+    {
+      "family": "整件取回",
+      "occupied_by": [
+        "image"
+      ],
+      "available": true
+    },
+    {
+      "family": "来源选择",
+      "occupied_by": [
+        "portion"
+      ],
+      "available": true
+    },
+    {
+      "family": "段归并",
+      "occupied_by": [
+        "span"
+      ],
+      "available": true
+    },
+    {
+      "family": "封包",
+      "occupied_by": [
+        "packet"
+      ],
+      "available": true
+    },
+    {
+      "family": "结构核对",
+      "occupied_by": [
+        "packet"
+      ],
+      "available": true
+    },
+    {
+      "family": "全文复原",
+      "occupied_by": [
+        "image"
+      ],
+      "available": true
+    },
+    {
+      "family": "接单",
+      "occupied_by": [
+        "ticket"
+      ],
+      "available": true
+    },
+    {
+      "family": "在线切档",
+      "occupied_by": [
+        "policy"
+      ],
+      "available": true
+    },
+    {
+      "family": "旧档恢复",
+      "occupied_by": [
+        "policy"
+      ],
+      "available": true
+    },
+    {
+      "family": "现场留痕",
+      "occupied_by": [
+        "receipt"
+      ],
+      "available": true
+    },
+    {
+      "family": "带载比较",
+      "occupied_by": [
+        "window"
+      ],
+      "available": true
+    }
+  ],
+  "extension_seams": [
+    {
+      "id": "synthesis",
+      "anchor": "sail/objects/samples.py",
+      "entry": "sample",
+      "distinct_outcome": "双列与原序摘要",
+      "mechanism": "policy_rules"
+    },
+    {
+      "id": "limit",
+      "anchor": "sail/objects/catalog.py",
+      "entry": "upload",
+      "distinct_outcome": "接收件号或超额拒绝",
+      "mechanism": "capacity"
+    },
+    {
+      "id": "identity",
+      "anchor": "sail/objects/catalog.py",
+      "entry": "replace",
+      "distinct_outcome": "替换后的全局序号",
+      "mechanism": "versioning_audit"
+    },
+    {
+      "id": "release",
+      "anchor": "sail/objects/catalog.py",
+      "entry": "drop",
+      "distinct_outcome": "目录消失但旧包可完成",
+      "mechanism": "resource_lifecycle"
+    },
+    {
+      "id": "fetch",
+      "anchor": "sail/http/materials.py",
+      "entry": "download",
+      "distinct_outcome": "文件名与原文",
+      "mechanism": "snapshot_consistency"
+    },
+    {
+      "id": "locate",
+      "anchor": "sail/delta/lookup.py",
+      "entry": "pack",
+      "distinct_outcome": "引用起点",
+      "mechanism": "ranking_reorder"
+    },
+    {
+      "id": "join",
+      "anchor": "sail/delta/spans.py",
+      "entry": "pack",
+      "distinct_outcome": "轮移与逆排的段数",
+      "mechanism": "lineage"
+    },
+    {
+      "id": "encode",
+      "anchor": "sail/wire/encoder.py",
+      "entry": "pack",
+      "distinct_outcome": "可下载的 PS01 字节",
+      "mechanism": "export_freeze"
+    },
+    {
+      "id": "bounds",
+      "anchor": "sail/wire/reader.py",
+      "entry": "inspect",
+      "distinct_outcome": "段数或格式拒绝",
+      "mechanism": "error_propagation"
+    },
+    {
+      "id": "rebuild",
+      "anchor": "sail/delta/restore.py",
+      "entry": "restore",
+      "distinct_outcome": "还原字节或底本冲突",
+      "mechanism": "snapshot_consistency"
+    },
+    {
+      "id": "accept",
+      "anchor": "sail/live/service.py",
+      "entry": "pack",
+      "distinct_outcome": "在途条目与席位拒绝",
+      "mechanism": "concurrency"
+    },
+    {
+      "id": "change",
+      "anchor": "sail/live/policy.py",
+      "entry": "switch",
+      "distinct_outcome": "变更时间和请求代号",
+      "mechanism": "state_machine"
+    },
+    {
+      "id": "return",
+      "anchor": "sail/live/policy.py",
+      "entry": "undo",
+      "distinct_outcome": "原档与新代共存",
+      "mechanism": "recovery_rollback"
+    },
+    {
+      "id": "history",
+      "anchor": "sail/live/activity.py",
+      "entry": "live",
+      "distinct_outcome": "状态与单调时间",
+      "mechanism": "time_semantics"
+    },
+    {
+      "id": "sampling",
+      "anchor": "client/load.py",
+      "entry": "stream",
+      "distinct_outcome": "分窗耗时和包摘要",
+      "mechanism": "time_semantics"
+    }
+  ],
+  "tension_points": [
+    {
+      "workflow_id": "sample",
+      "description": "两半必须等长",
+      "observable_failure": "双列块数为奇数"
+    },
+    {
+      "workflow_id": "upload",
+      "description": "空件与缺少正文长度有别",
+      "observable_failure": "大于单件限制"
+    },
+    {
+      "workflow_id": "replace",
+      "description": "并发装入只能一方成功",
+      "observable_failure": "过期写入"
+    },
+    {
+      "workflow_id": "download",
+      "description": "改版不应改写已选内容",
+      "observable_failure": "件号错位"
+    },
+    {
+      "workflow_id": "drop",
+      "description": "在途与新请求可见性不同",
+      "observable_failure": "缺件或已改版"
+    },
+    {
+      "workflow_id": "pack",
+      "description": "重复块来源影响整包一致性",
+      "observable_failure": "席位用尽"
+    },
+    {
+      "workflow_id": "inspect",
+      "description": "结构成功并不证明底本存在",
+      "observable_failure": "包尾截断"
+    },
+    {
+      "workflow_id": "restore",
+      "description": "原件编号改变不影响内容身份",
+      "observable_failure": "同长异内容"
+    },
+    {
+      "workflow_id": "switch",
+      "description": "切换前接单可能后完成",
+      "observable_failure": "重复档位"
+    },
+    {
+      "workflow_id": "undo",
+      "description": "档位相同但代际不同",
+      "observable_failure": "无前档"
+    },
+    {
+      "workflow_id": "live",
+      "description": "完成顺序与接单顺序不同",
+      "observable_failure": "短请求可能错过在途采样"
+    },
+    {
+      "workflow_id": "stream",
+      "description": "切换落在请求之间或请求内",
+      "observable_failure": "窗口过短无法变更"
+    }
+  ],
+  "prompt_anchors": [
+    {
+      "id": "synthesis-1",
+      "task_type": "功能开发",
+      "subject": "sample",
+      "capability_family": "样本派生",
+      "state": "按模式生成",
+      "invariant": "块号和盐决定实际内容",
+      "observable": "来源扩展所依据的双列与原序摘要",
+      "primary_mechanism": "policy_rules",
+      "extension_seam_id": "synthesis",
+      "workflow_ids": [
+        "sample"
+      ],
+      "source_anchors": [
+        "sail/objects/samples.py",
+        "sail/objects/image.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/samples.py",
+          "sail/objects/image.py"
+        ],
+        "functions": [
+          "make_sample",
+          "read"
+        ]
+      }
+    },
+    {
+      "id": "synthesis-2",
+      "task_type": "代码重构",
+      "subject": "sample",
+      "capability_family": "样本派生",
+      "state": "按模式生成",
+      "invariant": "块号和盐决定实际内容",
+      "observable": "职责分离所依据的双列与原序摘要",
+      "primary_mechanism": "policy_rules",
+      "extension_seam_id": "synthesis",
+      "workflow_ids": [
+        "sample"
+      ],
+      "source_anchors": [
+        "sail/objects/samples.py",
+        "sail/objects/image.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/samples.py",
+          "sail/objects/image.py"
+        ],
+        "functions": [
+          "make_sample",
+          "read"
+        ]
+      }
+    },
+    {
+      "id": "synthesis-3",
+      "task_type": "功能优化",
+      "subject": "sample",
+      "capability_family": "样本派生",
+      "state": "按模式生成",
+      "invariant": "块号和盐决定实际内容",
+      "observable": "行为变更所依据的双列与原序摘要",
+      "primary_mechanism": "policy_rules",
+      "extension_seam_id": "synthesis",
+      "workflow_ids": [
+        "sample"
+      ],
+      "source_anchors": [
+        "sail/objects/samples.py",
+        "sail/objects/image.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/samples.py",
+          "sail/objects/image.py"
+        ],
+        "functions": [
+          "make_sample",
+          "read"
+        ]
+      }
+    },
+    {
+      "id": "synthesis-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "sample",
+      "capability_family": "样本派生",
+      "state": "按模式生成",
+      "invariant": "块号和盐决定实际内容",
+      "observable": "兼容迁移所依据的双列与原序摘要",
+      "primary_mechanism": "policy_rules",
+      "extension_seam_id": "synthesis",
+      "workflow_ids": [
+        "sample"
+      ],
+      "source_anchors": [
+        "sail/objects/samples.py",
+        "sail/objects/image.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/samples.py",
+          "sail/objects/image.py"
+        ],
+        "functions": [
+          "make_sample",
+          "read"
+        ]
+      }
+    },
+    {
+      "id": "synthesis-5",
+      "task_type": "质量保障",
+      "subject": "sample",
+      "capability_family": "样本派生",
+      "state": "按模式生成",
+      "invariant": "块号和盐决定实际内容",
+      "observable": "交叉验证所依据的双列与原序摘要",
+      "primary_mechanism": "policy_rules",
+      "extension_seam_id": "synthesis",
+      "workflow_ids": [
+        "sample"
+      ],
+      "source_anchors": [
+        "sail/objects/samples.py",
+        "sail/objects/image.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/samples.py",
+          "sail/objects/image.py"
+        ],
+        "functions": [
+          "make_sample",
+          "read"
+        ]
+      }
+    },
+    {
+      "id": "synthesis-6",
+      "task_type": "项目维护",
+      "subject": "sample",
+      "capability_family": "样本派生",
+      "state": "按模式生成",
+      "invariant": "块号和盐决定实际内容",
+      "observable": "交接依据所依据的双列与原序摘要",
+      "primary_mechanism": "policy_rules",
+      "extension_seam_id": "synthesis",
+      "workflow_ids": [
+        "sample"
+      ],
+      "source_anchors": [
+        "sail/objects/samples.py",
+        "sail/objects/image.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/samples.py",
+          "sail/objects/image.py"
+        ],
+        "functions": [
+          "make_sample",
+          "read"
+        ]
+      }
+    },
+    {
+      "id": "synthesis-7",
+      "task_type": "技术讨论",
+      "subject": "sample",
+      "capability_family": "样本派生",
+      "state": "按模式生成",
+      "invariant": "块号和盐决定实际内容",
+      "observable": "取舍依据所依据的双列与原序摘要",
+      "primary_mechanism": "policy_rules",
+      "extension_seam_id": "synthesis",
+      "workflow_ids": [
+        "sample"
+      ],
+      "source_anchors": [
+        "sail/objects/samples.py",
+        "sail/objects/image.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/samples.py",
+          "sail/objects/image.py"
+        ],
+        "functions": [
+          "make_sample",
+          "read"
+        ]
+      }
+    },
+    {
+      "id": "synthesis-8",
+      "task_type": "问题排查与诊断",
+      "subject": "sample",
+      "capability_family": "样本派生",
+      "state": "按模式生成",
+      "invariant": "块号和盐决定实际内容",
+      "observable": "现场归因所依据的双列与原序摘要",
+      "primary_mechanism": "policy_rules",
+      "extension_seam_id": "synthesis",
+      "workflow_ids": [
+        "sample"
+      ],
+      "source_anchors": [
+        "sail/objects/samples.py",
+        "sail/objects/image.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/samples.py",
+          "sail/objects/image.py"
+        ],
+        "functions": [
+          "make_sample",
+          "read"
+        ]
+      }
+    },
+    {
+      "id": "synthesis-9",
+      "task_type": "部署运维",
+      "subject": "sample",
+      "capability_family": "样本派生",
+      "state": "按模式生成",
+      "invariant": "块号和盐决定实际内容",
+      "observable": "运行约束所依据的双列与原序摘要",
+      "primary_mechanism": "policy_rules",
+      "extension_seam_id": "synthesis",
+      "workflow_ids": [
+        "sample"
+      ],
+      "source_anchors": [
+        "sail/objects/samples.py",
+        "sail/objects/image.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/samples.py",
+          "sail/objects/image.py"
+        ],
+        "functions": [
+          "make_sample",
+          "read"
+        ]
+      }
+    },
+    {
+      "id": "synthesis-10",
+      "task_type": "泛Agent需求",
+      "subject": "sample",
+      "capability_family": "样本派生",
+      "state": "按模式生成",
+      "invariant": "块号和盐决定实际内容",
+      "observable": "材料整理所依据的双列与原序摘要",
+      "primary_mechanism": "policy_rules",
+      "extension_seam_id": "synthesis",
+      "workflow_ids": [
+        "sample"
+      ],
+      "source_anchors": [
+        "sail/objects/samples.py",
+        "sail/objects/image.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/samples.py",
+          "sail/objects/image.py"
+        ],
+        "functions": [
+          "make_sample",
+          "read"
+        ]
+      }
+    },
+    {
+      "id": "limit-1",
+      "task_type": "功能开发",
+      "subject": "image",
+      "capability_family": "容量核算",
+      "state": "接收原件",
+      "invariant": "容量同时受字节和件数限制",
+      "observable": "来源扩展所依据的接收件号或超额拒绝",
+      "primary_mechanism": "capacity",
+      "extension_seam_id": "limit",
+      "workflow_ids": [
+        "upload"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "limit-2",
+      "task_type": "代码重构",
+      "subject": "image",
+      "capability_family": "容量核算",
+      "state": "接收原件",
+      "invariant": "容量同时受字节和件数限制",
+      "observable": "职责分离所依据的接收件号或超额拒绝",
+      "primary_mechanism": "capacity",
+      "extension_seam_id": "limit",
+      "workflow_ids": [
+        "upload"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "limit-3",
+      "task_type": "功能优化",
+      "subject": "image",
+      "capability_family": "容量核算",
+      "state": "接收原件",
+      "invariant": "容量同时受字节和件数限制",
+      "observable": "行为变更所依据的接收件号或超额拒绝",
+      "primary_mechanism": "capacity",
+      "extension_seam_id": "limit",
+      "workflow_ids": [
+        "upload"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "limit-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "image",
+      "capability_family": "容量核算",
+      "state": "接收原件",
+      "invariant": "容量同时受字节和件数限制",
+      "observable": "兼容迁移所依据的接收件号或超额拒绝",
+      "primary_mechanism": "capacity",
+      "extension_seam_id": "limit",
+      "workflow_ids": [
+        "upload"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "limit-5",
+      "task_type": "质量保障",
+      "subject": "image",
+      "capability_family": "容量核算",
+      "state": "接收原件",
+      "invariant": "容量同时受字节和件数限制",
+      "observable": "交叉验证所依据的接收件号或超额拒绝",
+      "primary_mechanism": "capacity",
+      "extension_seam_id": "limit",
+      "workflow_ids": [
+        "upload"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "limit-6",
+      "task_type": "项目维护",
+      "subject": "image",
+      "capability_family": "容量核算",
+      "state": "接收原件",
+      "invariant": "容量同时受字节和件数限制",
+      "observable": "交接依据所依据的接收件号或超额拒绝",
+      "primary_mechanism": "capacity",
+      "extension_seam_id": "limit",
+      "workflow_ids": [
+        "upload"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "limit-7",
+      "task_type": "技术讨论",
+      "subject": "image",
+      "capability_family": "容量核算",
+      "state": "接收原件",
+      "invariant": "容量同时受字节和件数限制",
+      "observable": "取舍依据所依据的接收件号或超额拒绝",
+      "primary_mechanism": "capacity",
+      "extension_seam_id": "limit",
+      "workflow_ids": [
+        "upload"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "limit-8",
+      "task_type": "问题排查与诊断",
+      "subject": "image",
+      "capability_family": "容量核算",
+      "state": "接收原件",
+      "invariant": "容量同时受字节和件数限制",
+      "observable": "现场归因所依据的接收件号或超额拒绝",
+      "primary_mechanism": "capacity",
+      "extension_seam_id": "limit",
+      "workflow_ids": [
+        "upload"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "limit-9",
+      "task_type": "部署运维",
+      "subject": "image",
+      "capability_family": "容量核算",
+      "state": "接收原件",
+      "invariant": "容量同时受字节和件数限制",
+      "observable": "运行约束所依据的接收件号或超额拒绝",
+      "primary_mechanism": "capacity",
+      "extension_seam_id": "limit",
+      "workflow_ids": [
+        "upload"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "limit-10",
+      "task_type": "泛Agent需求",
+      "subject": "image",
+      "capability_family": "容量核算",
+      "state": "接收原件",
+      "invariant": "容量同时受字节和件数限制",
+      "observable": "材料整理所依据的接收件号或超额拒绝",
+      "primary_mechanism": "capacity",
+      "extension_seam_id": "limit",
+      "workflow_ids": [
+        "upload"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "identity-1",
+      "task_type": "功能开发",
+      "subject": "edition",
+      "capability_family": "版本接替",
+      "state": "同名替换",
+      "invariant": "更新要求匹配当前件号",
+      "observable": "来源扩展所依据的替换后的全局序号",
+      "primary_mechanism": "versioning_audit",
+      "extension_seam_id": "identity",
+      "workflow_ids": [
+        "replace"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "identity-2",
+      "task_type": "代码重构",
+      "subject": "edition",
+      "capability_family": "版本接替",
+      "state": "同名替换",
+      "invariant": "更新要求匹配当前件号",
+      "observable": "职责分离所依据的替换后的全局序号",
+      "primary_mechanism": "versioning_audit",
+      "extension_seam_id": "identity",
+      "workflow_ids": [
+        "replace"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "identity-3",
+      "task_type": "功能优化",
+      "subject": "edition",
+      "capability_family": "版本接替",
+      "state": "同名替换",
+      "invariant": "更新要求匹配当前件号",
+      "observable": "行为变更所依据的替换后的全局序号",
+      "primary_mechanism": "versioning_audit",
+      "extension_seam_id": "identity",
+      "workflow_ids": [
+        "replace"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "identity-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "edition",
+      "capability_family": "版本接替",
+      "state": "同名替换",
+      "invariant": "更新要求匹配当前件号",
+      "observable": "兼容迁移所依据的替换后的全局序号",
+      "primary_mechanism": "versioning_audit",
+      "extension_seam_id": "identity",
+      "workflow_ids": [
+        "replace"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "identity-5",
+      "task_type": "质量保障",
+      "subject": "edition",
+      "capability_family": "版本接替",
+      "state": "同名替换",
+      "invariant": "更新要求匹配当前件号",
+      "observable": "交叉验证所依据的替换后的全局序号",
+      "primary_mechanism": "versioning_audit",
+      "extension_seam_id": "identity",
+      "workflow_ids": [
+        "replace"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "identity-6",
+      "task_type": "项目维护",
+      "subject": "edition",
+      "capability_family": "版本接替",
+      "state": "同名替换",
+      "invariant": "更新要求匹配当前件号",
+      "observable": "交接依据所依据的替换后的全局序号",
+      "primary_mechanism": "versioning_audit",
+      "extension_seam_id": "identity",
+      "workflow_ids": [
+        "replace"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "identity-7",
+      "task_type": "技术讨论",
+      "subject": "edition",
+      "capability_family": "版本接替",
+      "state": "同名替换",
+      "invariant": "更新要求匹配当前件号",
+      "observable": "取舍依据所依据的替换后的全局序号",
+      "primary_mechanism": "versioning_audit",
+      "extension_seam_id": "identity",
+      "workflow_ids": [
+        "replace"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "identity-8",
+      "task_type": "问题排查与诊断",
+      "subject": "edition",
+      "capability_family": "版本接替",
+      "state": "同名替换",
+      "invariant": "更新要求匹配当前件号",
+      "observable": "现场归因所依据的替换后的全局序号",
+      "primary_mechanism": "versioning_audit",
+      "extension_seam_id": "identity",
+      "workflow_ids": [
+        "replace"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "identity-9",
+      "task_type": "部署运维",
+      "subject": "edition",
+      "capability_family": "版本接替",
+      "state": "同名替换",
+      "invariant": "更新要求匹配当前件号",
+      "observable": "运行约束所依据的替换后的全局序号",
+      "primary_mechanism": "versioning_audit",
+      "extension_seam_id": "identity",
+      "workflow_ids": [
+        "replace"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "identity-10",
+      "task_type": "泛Agent需求",
+      "subject": "edition",
+      "capability_family": "版本接替",
+      "state": "同名替换",
+      "invariant": "更新要求匹配当前件号",
+      "observable": "材料整理所依据的替换后的全局序号",
+      "primary_mechanism": "versioning_audit",
+      "extension_seam_id": "identity",
+      "workflow_ids": [
+        "replace"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/http/materials.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/http/materials.py"
+        ],
+        "functions": [
+          "put",
+          "materials"
+        ]
+      }
+    },
+    {
+      "id": "release-1",
+      "task_type": "功能开发",
+      "subject": "edition",
+      "capability_family": "撤件释放",
+      "state": "仍有计算引用",
+      "invariant": "撤下只影响后续取件",
+      "observable": "来源扩展所依据的目录消失但旧包可完成",
+      "primary_mechanism": "resource_lifecycle",
+      "extension_seam_id": "release",
+      "workflow_ids": [
+        "drop"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "remove",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "release-2",
+      "task_type": "代码重构",
+      "subject": "edition",
+      "capability_family": "撤件释放",
+      "state": "仍有计算引用",
+      "invariant": "撤下只影响后续取件",
+      "observable": "职责分离所依据的目录消失但旧包可完成",
+      "primary_mechanism": "resource_lifecycle",
+      "extension_seam_id": "release",
+      "workflow_ids": [
+        "drop"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "remove",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "release-3",
+      "task_type": "功能优化",
+      "subject": "edition",
+      "capability_family": "撤件释放",
+      "state": "仍有计算引用",
+      "invariant": "撤下只影响后续取件",
+      "observable": "行为变更所依据的目录消失但旧包可完成",
+      "primary_mechanism": "resource_lifecycle",
+      "extension_seam_id": "release",
+      "workflow_ids": [
+        "drop"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "remove",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "release-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "edition",
+      "capability_family": "撤件释放",
+      "state": "仍有计算引用",
+      "invariant": "撤下只影响后续取件",
+      "observable": "兼容迁移所依据的目录消失但旧包可完成",
+      "primary_mechanism": "resource_lifecycle",
+      "extension_seam_id": "release",
+      "workflow_ids": [
+        "drop"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "remove",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "release-5",
+      "task_type": "质量保障",
+      "subject": "edition",
+      "capability_family": "撤件释放",
+      "state": "仍有计算引用",
+      "invariant": "撤下只影响后续取件",
+      "observable": "交叉验证所依据的目录消失但旧包可完成",
+      "primary_mechanism": "resource_lifecycle",
+      "extension_seam_id": "release",
+      "workflow_ids": [
+        "drop"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "remove",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "release-6",
+      "task_type": "项目维护",
+      "subject": "edition",
+      "capability_family": "撤件释放",
+      "state": "仍有计算引用",
+      "invariant": "撤下只影响后续取件",
+      "observable": "交接依据所依据的目录消失但旧包可完成",
+      "primary_mechanism": "resource_lifecycle",
+      "extension_seam_id": "release",
+      "workflow_ids": [
+        "drop"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "remove",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "release-7",
+      "task_type": "技术讨论",
+      "subject": "edition",
+      "capability_family": "撤件释放",
+      "state": "仍有计算引用",
+      "invariant": "撤下只影响后续取件",
+      "observable": "取舍依据所依据的目录消失但旧包可完成",
+      "primary_mechanism": "resource_lifecycle",
+      "extension_seam_id": "release",
+      "workflow_ids": [
+        "drop"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "remove",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "release-8",
+      "task_type": "问题排查与诊断",
+      "subject": "edition",
+      "capability_family": "撤件释放",
+      "state": "仍有计算引用",
+      "invariant": "撤下只影响后续取件",
+      "observable": "现场归因所依据的目录消失但旧包可完成",
+      "primary_mechanism": "resource_lifecycle",
+      "extension_seam_id": "release",
+      "workflow_ids": [
+        "drop"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "remove",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "release-9",
+      "task_type": "部署运维",
+      "subject": "edition",
+      "capability_family": "撤件释放",
+      "state": "仍有计算引用",
+      "invariant": "撤下只影响后续取件",
+      "observable": "运行约束所依据的目录消失但旧包可完成",
+      "primary_mechanism": "resource_lifecycle",
+      "extension_seam_id": "release",
+      "workflow_ids": [
+        "drop"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "remove",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "release-10",
+      "task_type": "泛Agent需求",
+      "subject": "edition",
+      "capability_family": "撤件释放",
+      "state": "仍有计算引用",
+      "invariant": "撤下只影响后续取件",
+      "observable": "材料整理所依据的目录消失但旧包可完成",
+      "primary_mechanism": "resource_lifecycle",
+      "extension_seam_id": "release",
+      "workflow_ids": [
+        "drop"
+      ],
+      "source_anchors": [
+        "sail/objects/catalog.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/objects/catalog.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "remove",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "fetch-1",
+      "task_type": "功能开发",
+      "subject": "image",
+      "capability_family": "整件取回",
+      "state": "按号取件",
+      "invariant": "交付已选版本的字节",
+      "observable": "来源扩展所依据的文件名与原文",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "fetch",
+      "workflow_ids": [
+        "download"
+      ],
+      "source_anchors": [
+        "sail/http/materials.py",
+        "sail/http/response.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/http/materials.py",
+          "sail/http/response.py"
+        ],
+        "functions": [
+          "materials",
+          "file"
+        ]
+      }
+    },
+    {
+      "id": "fetch-2",
+      "task_type": "代码重构",
+      "subject": "image",
+      "capability_family": "整件取回",
+      "state": "按号取件",
+      "invariant": "交付已选版本的字节",
+      "observable": "职责分离所依据的文件名与原文",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "fetch",
+      "workflow_ids": [
+        "download"
+      ],
+      "source_anchors": [
+        "sail/http/materials.py",
+        "sail/http/response.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/http/materials.py",
+          "sail/http/response.py"
+        ],
+        "functions": [
+          "materials",
+          "file"
+        ]
+      }
+    },
+    {
+      "id": "fetch-3",
+      "task_type": "功能优化",
+      "subject": "image",
+      "capability_family": "整件取回",
+      "state": "按号取件",
+      "invariant": "交付已选版本的字节",
+      "observable": "行为变更所依据的文件名与原文",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "fetch",
+      "workflow_ids": [
+        "download"
+      ],
+      "source_anchors": [
+        "sail/http/materials.py",
+        "sail/http/response.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/http/materials.py",
+          "sail/http/response.py"
+        ],
+        "functions": [
+          "materials",
+          "file"
+        ]
+      }
+    },
+    {
+      "id": "fetch-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "image",
+      "capability_family": "整件取回",
+      "state": "按号取件",
+      "invariant": "交付已选版本的字节",
+      "observable": "兼容迁移所依据的文件名与原文",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "fetch",
+      "workflow_ids": [
+        "download"
+      ],
+      "source_anchors": [
+        "sail/http/materials.py",
+        "sail/http/response.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/http/materials.py",
+          "sail/http/response.py"
+        ],
+        "functions": [
+          "materials",
+          "file"
+        ]
+      }
+    },
+    {
+      "id": "fetch-5",
+      "task_type": "质量保障",
+      "subject": "image",
+      "capability_family": "整件取回",
+      "state": "按号取件",
+      "invariant": "交付已选版本的字节",
+      "observable": "交叉验证所依据的文件名与原文",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "fetch",
+      "workflow_ids": [
+        "download"
+      ],
+      "source_anchors": [
+        "sail/http/materials.py",
+        "sail/http/response.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/http/materials.py",
+          "sail/http/response.py"
+        ],
+        "functions": [
+          "materials",
+          "file"
+        ]
+      }
+    },
+    {
+      "id": "fetch-6",
+      "task_type": "项目维护",
+      "subject": "image",
+      "capability_family": "整件取回",
+      "state": "按号取件",
+      "invariant": "交付已选版本的字节",
+      "observable": "交接依据所依据的文件名与原文",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "fetch",
+      "workflow_ids": [
+        "download"
+      ],
+      "source_anchors": [
+        "sail/http/materials.py",
+        "sail/http/response.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/http/materials.py",
+          "sail/http/response.py"
+        ],
+        "functions": [
+          "materials",
+          "file"
+        ]
+      }
+    },
+    {
+      "id": "fetch-7",
+      "task_type": "技术讨论",
+      "subject": "image",
+      "capability_family": "整件取回",
+      "state": "按号取件",
+      "invariant": "交付已选版本的字节",
+      "observable": "取舍依据所依据的文件名与原文",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "fetch",
+      "workflow_ids": [
+        "download"
+      ],
+      "source_anchors": [
+        "sail/http/materials.py",
+        "sail/http/response.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/http/materials.py",
+          "sail/http/response.py"
+        ],
+        "functions": [
+          "materials",
+          "file"
+        ]
+      }
+    },
+    {
+      "id": "fetch-8",
+      "task_type": "问题排查与诊断",
+      "subject": "image",
+      "capability_family": "整件取回",
+      "state": "按号取件",
+      "invariant": "交付已选版本的字节",
+      "observable": "现场归因所依据的文件名与原文",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "fetch",
+      "workflow_ids": [
+        "download"
+      ],
+      "source_anchors": [
+        "sail/http/materials.py",
+        "sail/http/response.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/http/materials.py",
+          "sail/http/response.py"
+        ],
+        "functions": [
+          "materials",
+          "file"
+        ]
+      }
+    },
+    {
+      "id": "fetch-9",
+      "task_type": "部署运维",
+      "subject": "image",
+      "capability_family": "整件取回",
+      "state": "按号取件",
+      "invariant": "交付已选版本的字节",
+      "observable": "运行约束所依据的文件名与原文",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "fetch",
+      "workflow_ids": [
+        "download"
+      ],
+      "source_anchors": [
+        "sail/http/materials.py",
+        "sail/http/response.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/http/materials.py",
+          "sail/http/response.py"
+        ],
+        "functions": [
+          "materials",
+          "file"
+        ]
+      }
+    },
+    {
+      "id": "fetch-10",
+      "task_type": "泛Agent需求",
+      "subject": "image",
+      "capability_family": "整件取回",
+      "state": "按号取件",
+      "invariant": "交付已选版本的字节",
+      "observable": "材料整理所依据的文件名与原文",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "fetch",
+      "workflow_ids": [
+        "download"
+      ],
+      "source_anchors": [
+        "sail/http/materials.py",
+        "sail/http/response.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/http/materials.py",
+          "sail/http/response.py"
+        ],
+        "functions": [
+          "materials",
+          "file"
+        ]
+      }
+    },
+    {
+      "id": "locate-1",
+      "task_type": "功能开发",
+      "subject": "portion",
+      "capability_family": "来源选择",
+      "state": "存在重复块",
+      "invariant": "以首个等长相同块为准",
+      "observable": "来源扩展所依据的引用起点",
+      "primary_mechanism": "ranking_reorder",
+      "extension_seam_id": "locate",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/lookup.py",
+        "sail/delta/lookup.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/lookup.py",
+          "sail/delta/lookup.py"
+        ],
+        "functions": [
+          "compact",
+          "rapid"
+        ]
+      }
+    },
+    {
+      "id": "locate-2",
+      "task_type": "代码重构",
+      "subject": "portion",
+      "capability_family": "来源选择",
+      "state": "存在重复块",
+      "invariant": "以首个等长相同块为准",
+      "observable": "职责分离所依据的引用起点",
+      "primary_mechanism": "ranking_reorder",
+      "extension_seam_id": "locate",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/lookup.py",
+        "sail/delta/lookup.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/lookup.py",
+          "sail/delta/lookup.py"
+        ],
+        "functions": [
+          "compact",
+          "rapid"
+        ]
+      }
+    },
+    {
+      "id": "locate-3",
+      "task_type": "功能优化",
+      "subject": "portion",
+      "capability_family": "来源选择",
+      "state": "存在重复块",
+      "invariant": "以首个等长相同块为准",
+      "observable": "行为变更所依据的引用起点",
+      "primary_mechanism": "ranking_reorder",
+      "extension_seam_id": "locate",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/lookup.py",
+        "sail/delta/lookup.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/lookup.py",
+          "sail/delta/lookup.py"
+        ],
+        "functions": [
+          "compact",
+          "rapid"
+        ]
+      }
+    },
+    {
+      "id": "locate-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "portion",
+      "capability_family": "来源选择",
+      "state": "存在重复块",
+      "invariant": "以首个等长相同块为准",
+      "observable": "兼容迁移所依据的引用起点",
+      "primary_mechanism": "ranking_reorder",
+      "extension_seam_id": "locate",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/lookup.py",
+        "sail/delta/lookup.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/lookup.py",
+          "sail/delta/lookup.py"
+        ],
+        "functions": [
+          "compact",
+          "rapid"
+        ]
+      }
+    },
+    {
+      "id": "locate-5",
+      "task_type": "质量保障",
+      "subject": "portion",
+      "capability_family": "来源选择",
+      "state": "存在重复块",
+      "invariant": "以首个等长相同块为准",
+      "observable": "交叉验证所依据的引用起点",
+      "primary_mechanism": "ranking_reorder",
+      "extension_seam_id": "locate",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/lookup.py",
+        "sail/delta/lookup.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/lookup.py",
+          "sail/delta/lookup.py"
+        ],
+        "functions": [
+          "compact",
+          "rapid"
+        ]
+      }
+    },
+    {
+      "id": "locate-6",
+      "task_type": "项目维护",
+      "subject": "portion",
+      "capability_family": "来源选择",
+      "state": "存在重复块",
+      "invariant": "以首个等长相同块为准",
+      "observable": "交接依据所依据的引用起点",
+      "primary_mechanism": "ranking_reorder",
+      "extension_seam_id": "locate",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/lookup.py",
+        "sail/delta/lookup.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/lookup.py",
+          "sail/delta/lookup.py"
+        ],
+        "functions": [
+          "compact",
+          "rapid"
+        ]
+      }
+    },
+    {
+      "id": "locate-7",
+      "task_type": "技术讨论",
+      "subject": "portion",
+      "capability_family": "来源选择",
+      "state": "存在重复块",
+      "invariant": "以首个等长相同块为准",
+      "observable": "取舍依据所依据的引用起点",
+      "primary_mechanism": "ranking_reorder",
+      "extension_seam_id": "locate",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/lookup.py",
+        "sail/delta/lookup.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/lookup.py",
+          "sail/delta/lookup.py"
+        ],
+        "functions": [
+          "compact",
+          "rapid"
+        ]
+      }
+    },
+    {
+      "id": "locate-8",
+      "task_type": "问题排查与诊断",
+      "subject": "portion",
+      "capability_family": "来源选择",
+      "state": "存在重复块",
+      "invariant": "以首个等长相同块为准",
+      "observable": "现场归因所依据的引用起点",
+      "primary_mechanism": "ranking_reorder",
+      "extension_seam_id": "locate",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/lookup.py",
+        "sail/delta/lookup.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/lookup.py",
+          "sail/delta/lookup.py"
+        ],
+        "functions": [
+          "compact",
+          "rapid"
+        ]
+      }
+    },
+    {
+      "id": "locate-9",
+      "task_type": "部署运维",
+      "subject": "portion",
+      "capability_family": "来源选择",
+      "state": "存在重复块",
+      "invariant": "以首个等长相同块为准",
+      "observable": "运行约束所依据的引用起点",
+      "primary_mechanism": "ranking_reorder",
+      "extension_seam_id": "locate",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/lookup.py",
+        "sail/delta/lookup.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/lookup.py",
+          "sail/delta/lookup.py"
+        ],
+        "functions": [
+          "compact",
+          "rapid"
+        ]
+      }
+    },
+    {
+      "id": "locate-10",
+      "task_type": "泛Agent需求",
+      "subject": "portion",
+      "capability_family": "来源选择",
+      "state": "存在重复块",
+      "invariant": "以首个等长相同块为准",
+      "observable": "材料整理所依据的引用起点",
+      "primary_mechanism": "ranking_reorder",
+      "extension_seam_id": "locate",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/lookup.py",
+        "sail/delta/lookup.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/lookup.py",
+          "sail/delta/lookup.py"
+        ],
+        "functions": [
+          "compact",
+          "rapid"
+        ]
+      }
+    },
+    {
+      "id": "join-1",
+      "task_type": "功能开发",
+      "subject": "span",
+      "capability_family": "段归并",
+      "state": "相邻目标块",
+      "invariant": "引用还须源地址连续",
+      "observable": "来源扩展所依据的轮移与逆排的段数",
+      "primary_mechanism": "lineage",
+      "extension_seam_id": "join",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/spans.py",
+        "sail/delta/plan.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/spans.py",
+          "sail/delta/plan.py"
+        ],
+        "functions": [
+          "coalesce",
+          "build"
+        ]
+      }
+    },
+    {
+      "id": "join-2",
+      "task_type": "代码重构",
+      "subject": "span",
+      "capability_family": "段归并",
+      "state": "相邻目标块",
+      "invariant": "引用还须源地址连续",
+      "observable": "职责分离所依据的轮移与逆排的段数",
+      "primary_mechanism": "lineage",
+      "extension_seam_id": "join",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/spans.py",
+        "sail/delta/plan.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/spans.py",
+          "sail/delta/plan.py"
+        ],
+        "functions": [
+          "coalesce",
+          "build"
+        ]
+      }
+    },
+    {
+      "id": "join-3",
+      "task_type": "功能优化",
+      "subject": "span",
+      "capability_family": "段归并",
+      "state": "相邻目标块",
+      "invariant": "引用还须源地址连续",
+      "observable": "行为变更所依据的轮移与逆排的段数",
+      "primary_mechanism": "lineage",
+      "extension_seam_id": "join",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/spans.py",
+        "sail/delta/plan.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/spans.py",
+          "sail/delta/plan.py"
+        ],
+        "functions": [
+          "coalesce",
+          "build"
+        ]
+      }
+    },
+    {
+      "id": "join-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "span",
+      "capability_family": "段归并",
+      "state": "相邻目标块",
+      "invariant": "引用还须源地址连续",
+      "observable": "兼容迁移所依据的轮移与逆排的段数",
+      "primary_mechanism": "lineage",
+      "extension_seam_id": "join",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/spans.py",
+        "sail/delta/plan.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/spans.py",
+          "sail/delta/plan.py"
+        ],
+        "functions": [
+          "coalesce",
+          "build"
+        ]
+      }
+    },
+    {
+      "id": "join-5",
+      "task_type": "质量保障",
+      "subject": "span",
+      "capability_family": "段归并",
+      "state": "相邻目标块",
+      "invariant": "引用还须源地址连续",
+      "observable": "交叉验证所依据的轮移与逆排的段数",
+      "primary_mechanism": "lineage",
+      "extension_seam_id": "join",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/spans.py",
+        "sail/delta/plan.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/spans.py",
+          "sail/delta/plan.py"
+        ],
+        "functions": [
+          "coalesce",
+          "build"
+        ]
+      }
+    },
+    {
+      "id": "join-6",
+      "task_type": "项目维护",
+      "subject": "span",
+      "capability_family": "段归并",
+      "state": "相邻目标块",
+      "invariant": "引用还须源地址连续",
+      "observable": "交接依据所依据的轮移与逆排的段数",
+      "primary_mechanism": "lineage",
+      "extension_seam_id": "join",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/spans.py",
+        "sail/delta/plan.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/spans.py",
+          "sail/delta/plan.py"
+        ],
+        "functions": [
+          "coalesce",
+          "build"
+        ]
+      }
+    },
+    {
+      "id": "join-7",
+      "task_type": "技术讨论",
+      "subject": "span",
+      "capability_family": "段归并",
+      "state": "相邻目标块",
+      "invariant": "引用还须源地址连续",
+      "observable": "取舍依据所依据的轮移与逆排的段数",
+      "primary_mechanism": "lineage",
+      "extension_seam_id": "join",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/spans.py",
+        "sail/delta/plan.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/spans.py",
+          "sail/delta/plan.py"
+        ],
+        "functions": [
+          "coalesce",
+          "build"
+        ]
+      }
+    },
+    {
+      "id": "join-8",
+      "task_type": "问题排查与诊断",
+      "subject": "span",
+      "capability_family": "段归并",
+      "state": "相邻目标块",
+      "invariant": "引用还须源地址连续",
+      "observable": "现场归因所依据的轮移与逆排的段数",
+      "primary_mechanism": "lineage",
+      "extension_seam_id": "join",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/spans.py",
+        "sail/delta/plan.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/spans.py",
+          "sail/delta/plan.py"
+        ],
+        "functions": [
+          "coalesce",
+          "build"
+        ]
+      }
+    },
+    {
+      "id": "join-9",
+      "task_type": "部署运维",
+      "subject": "span",
+      "capability_family": "段归并",
+      "state": "相邻目标块",
+      "invariant": "引用还须源地址连续",
+      "observable": "运行约束所依据的轮移与逆排的段数",
+      "primary_mechanism": "lineage",
+      "extension_seam_id": "join",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/spans.py",
+        "sail/delta/plan.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/spans.py",
+          "sail/delta/plan.py"
+        ],
+        "functions": [
+          "coalesce",
+          "build"
+        ]
+      }
+    },
+    {
+      "id": "join-10",
+      "task_type": "泛Agent需求",
+      "subject": "span",
+      "capability_family": "段归并",
+      "state": "相邻目标块",
+      "invariant": "引用还须源地址连续",
+      "observable": "材料整理所依据的轮移与逆排的段数",
+      "primary_mechanism": "lineage",
+      "extension_seam_id": "join",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/delta/spans.py",
+        "sail/delta/plan.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/spans.py",
+          "sail/delta/plan.py"
+        ],
+        "functions": [
+          "coalesce",
+          "build"
+        ]
+      }
+    },
+    {
+      "id": "encode-1",
+      "task_type": "功能开发",
+      "subject": "packet",
+      "capability_family": "封包",
+      "state": "交付前",
+      "invariant": "包头和原文均在摘要内",
+      "observable": "来源扩展所依据的可下载的 PS01 字节",
+      "primary_mechanism": "export_freeze",
+      "extension_seam_id": "encode",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/wire/encoder.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/encoder.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "encode",
+          "HEAD"
+        ]
+      }
+    },
+    {
+      "id": "encode-2",
+      "task_type": "代码重构",
+      "subject": "packet",
+      "capability_family": "封包",
+      "state": "交付前",
+      "invariant": "包头和原文均在摘要内",
+      "observable": "职责分离所依据的可下载的 PS01 字节",
+      "primary_mechanism": "export_freeze",
+      "extension_seam_id": "encode",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/wire/encoder.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/encoder.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "encode",
+          "HEAD"
+        ]
+      }
+    },
+    {
+      "id": "encode-3",
+      "task_type": "功能优化",
+      "subject": "packet",
+      "capability_family": "封包",
+      "state": "交付前",
+      "invariant": "包头和原文均在摘要内",
+      "observable": "行为变更所依据的可下载的 PS01 字节",
+      "primary_mechanism": "export_freeze",
+      "extension_seam_id": "encode",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/wire/encoder.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/encoder.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "encode",
+          "HEAD"
+        ]
+      }
+    },
+    {
+      "id": "encode-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "packet",
+      "capability_family": "封包",
+      "state": "交付前",
+      "invariant": "包头和原文均在摘要内",
+      "observable": "兼容迁移所依据的可下载的 PS01 字节",
+      "primary_mechanism": "export_freeze",
+      "extension_seam_id": "encode",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/wire/encoder.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/encoder.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "encode",
+          "HEAD"
+        ]
+      }
+    },
+    {
+      "id": "encode-5",
+      "task_type": "质量保障",
+      "subject": "packet",
+      "capability_family": "封包",
+      "state": "交付前",
+      "invariant": "包头和原文均在摘要内",
+      "observable": "交叉验证所依据的可下载的 PS01 字节",
+      "primary_mechanism": "export_freeze",
+      "extension_seam_id": "encode",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/wire/encoder.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/encoder.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "encode",
+          "HEAD"
+        ]
+      }
+    },
+    {
+      "id": "encode-6",
+      "task_type": "项目维护",
+      "subject": "packet",
+      "capability_family": "封包",
+      "state": "交付前",
+      "invariant": "包头和原文均在摘要内",
+      "observable": "交接依据所依据的可下载的 PS01 字节",
+      "primary_mechanism": "export_freeze",
+      "extension_seam_id": "encode",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/wire/encoder.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/encoder.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "encode",
+          "HEAD"
+        ]
+      }
+    },
+    {
+      "id": "encode-7",
+      "task_type": "技术讨论",
+      "subject": "packet",
+      "capability_family": "封包",
+      "state": "交付前",
+      "invariant": "包头和原文均在摘要内",
+      "observable": "取舍依据所依据的可下载的 PS01 字节",
+      "primary_mechanism": "export_freeze",
+      "extension_seam_id": "encode",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/wire/encoder.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/encoder.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "encode",
+          "HEAD"
+        ]
+      }
+    },
+    {
+      "id": "encode-8",
+      "task_type": "问题排查与诊断",
+      "subject": "packet",
+      "capability_family": "封包",
+      "state": "交付前",
+      "invariant": "包头和原文均在摘要内",
+      "observable": "现场归因所依据的可下载的 PS01 字节",
+      "primary_mechanism": "export_freeze",
+      "extension_seam_id": "encode",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/wire/encoder.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/encoder.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "encode",
+          "HEAD"
+        ]
+      }
+    },
+    {
+      "id": "encode-9",
+      "task_type": "部署运维",
+      "subject": "packet",
+      "capability_family": "封包",
+      "state": "交付前",
+      "invariant": "包头和原文均在摘要内",
+      "observable": "运行约束所依据的可下载的 PS01 字节",
+      "primary_mechanism": "export_freeze",
+      "extension_seam_id": "encode",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/wire/encoder.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/encoder.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "encode",
+          "HEAD"
+        ]
+      }
+    },
+    {
+      "id": "encode-10",
+      "task_type": "泛Agent需求",
+      "subject": "packet",
+      "capability_family": "封包",
+      "state": "交付前",
+      "invariant": "包头和原文均在摘要内",
+      "observable": "材料整理所依据的可下载的 PS01 字节",
+      "primary_mechanism": "export_freeze",
+      "extension_seam_id": "encode",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/wire/encoder.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/encoder.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "encode",
+          "HEAD"
+        ]
+      }
+    },
+    {
+      "id": "bounds-1",
+      "task_type": "功能开发",
+      "subject": "packet",
+      "capability_family": "结构核对",
+      "state": "查包",
+      "invariant": "跨度和总长同时合法",
+      "observable": "来源扩展所依据的段数或格式拒绝",
+      "primary_mechanism": "error_propagation",
+      "extension_seam_id": "bounds",
+      "workflow_ids": [
+        "inspect"
+      ],
+      "source_anchors": [
+        "sail/wire/reader.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/reader.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "parse",
+          "take"
+        ]
+      }
+    },
+    {
+      "id": "bounds-2",
+      "task_type": "代码重构",
+      "subject": "packet",
+      "capability_family": "结构核对",
+      "state": "查包",
+      "invariant": "跨度和总长同时合法",
+      "observable": "职责分离所依据的段数或格式拒绝",
+      "primary_mechanism": "error_propagation",
+      "extension_seam_id": "bounds",
+      "workflow_ids": [
+        "inspect"
+      ],
+      "source_anchors": [
+        "sail/wire/reader.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/reader.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "parse",
+          "take"
+        ]
+      }
+    },
+    {
+      "id": "bounds-3",
+      "task_type": "功能优化",
+      "subject": "packet",
+      "capability_family": "结构核对",
+      "state": "查包",
+      "invariant": "跨度和总长同时合法",
+      "observable": "行为变更所依据的段数或格式拒绝",
+      "primary_mechanism": "error_propagation",
+      "extension_seam_id": "bounds",
+      "workflow_ids": [
+        "inspect"
+      ],
+      "source_anchors": [
+        "sail/wire/reader.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/reader.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "parse",
+          "take"
+        ]
+      }
+    },
+    {
+      "id": "bounds-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "packet",
+      "capability_family": "结构核对",
+      "state": "查包",
+      "invariant": "跨度和总长同时合法",
+      "observable": "兼容迁移所依据的段数或格式拒绝",
+      "primary_mechanism": "error_propagation",
+      "extension_seam_id": "bounds",
+      "workflow_ids": [
+        "inspect"
+      ],
+      "source_anchors": [
+        "sail/wire/reader.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/reader.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "parse",
+          "take"
+        ]
+      }
+    },
+    {
+      "id": "bounds-5",
+      "task_type": "质量保障",
+      "subject": "packet",
+      "capability_family": "结构核对",
+      "state": "查包",
+      "invariant": "跨度和总长同时合法",
+      "observable": "交叉验证所依据的段数或格式拒绝",
+      "primary_mechanism": "error_propagation",
+      "extension_seam_id": "bounds",
+      "workflow_ids": [
+        "inspect"
+      ],
+      "source_anchors": [
+        "sail/wire/reader.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/reader.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "parse",
+          "take"
+        ]
+      }
+    },
+    {
+      "id": "bounds-6",
+      "task_type": "项目维护",
+      "subject": "packet",
+      "capability_family": "结构核对",
+      "state": "查包",
+      "invariant": "跨度和总长同时合法",
+      "observable": "交接依据所依据的段数或格式拒绝",
+      "primary_mechanism": "error_propagation",
+      "extension_seam_id": "bounds",
+      "workflow_ids": [
+        "inspect"
+      ],
+      "source_anchors": [
+        "sail/wire/reader.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/reader.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "parse",
+          "take"
+        ]
+      }
+    },
+    {
+      "id": "bounds-7",
+      "task_type": "技术讨论",
+      "subject": "packet",
+      "capability_family": "结构核对",
+      "state": "查包",
+      "invariant": "跨度和总长同时合法",
+      "observable": "取舍依据所依据的段数或格式拒绝",
+      "primary_mechanism": "error_propagation",
+      "extension_seam_id": "bounds",
+      "workflow_ids": [
+        "inspect"
+      ],
+      "source_anchors": [
+        "sail/wire/reader.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/reader.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "parse",
+          "take"
+        ]
+      }
+    },
+    {
+      "id": "bounds-8",
+      "task_type": "问题排查与诊断",
+      "subject": "packet",
+      "capability_family": "结构核对",
+      "state": "查包",
+      "invariant": "跨度和总长同时合法",
+      "observable": "现场归因所依据的段数或格式拒绝",
+      "primary_mechanism": "error_propagation",
+      "extension_seam_id": "bounds",
+      "workflow_ids": [
+        "inspect"
+      ],
+      "source_anchors": [
+        "sail/wire/reader.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/reader.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "parse",
+          "take"
+        ]
+      }
+    },
+    {
+      "id": "bounds-9",
+      "task_type": "部署运维",
+      "subject": "packet",
+      "capability_family": "结构核对",
+      "state": "查包",
+      "invariant": "跨度和总长同时合法",
+      "observable": "运行约束所依据的段数或格式拒绝",
+      "primary_mechanism": "error_propagation",
+      "extension_seam_id": "bounds",
+      "workflow_ids": [
+        "inspect"
+      ],
+      "source_anchors": [
+        "sail/wire/reader.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/reader.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "parse",
+          "take"
+        ]
+      }
+    },
+    {
+      "id": "bounds-10",
+      "task_type": "泛Agent需求",
+      "subject": "packet",
+      "capability_family": "结构核对",
+      "state": "查包",
+      "invariant": "跨度和总长同时合法",
+      "observable": "材料整理所依据的段数或格式拒绝",
+      "primary_mechanism": "error_propagation",
+      "extension_seam_id": "bounds",
+      "workflow_ids": [
+        "inspect"
+      ],
+      "source_anchors": [
+        "sail/wire/reader.py",
+        "sail/wire/layout.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/wire/reader.py",
+          "sail/wire/layout.py"
+        ],
+        "functions": [
+          "parse",
+          "take"
+        ]
+      }
+    },
+    {
+      "id": "rebuild-1",
+      "task_type": "功能开发",
+      "subject": "image",
+      "capability_family": "全文复原",
+      "state": "已有传输包",
+      "invariant": "底本和展开结果均按内容绑定",
+      "observable": "来源扩展所依据的还原字节或底本冲突",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "rebuild",
+      "workflow_ids": [
+        "restore"
+      ],
+      "source_anchors": [
+        "sail/delta/restore.py",
+        "sail/wire/reader.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/restore.py",
+          "sail/wire/reader.py"
+        ],
+        "functions": [
+          "restore",
+          "parse"
+        ]
+      }
+    },
+    {
+      "id": "rebuild-2",
+      "task_type": "代码重构",
+      "subject": "image",
+      "capability_family": "全文复原",
+      "state": "已有传输包",
+      "invariant": "底本和展开结果均按内容绑定",
+      "observable": "职责分离所依据的还原字节或底本冲突",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "rebuild",
+      "workflow_ids": [
+        "restore"
+      ],
+      "source_anchors": [
+        "sail/delta/restore.py",
+        "sail/wire/reader.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/restore.py",
+          "sail/wire/reader.py"
+        ],
+        "functions": [
+          "restore",
+          "parse"
+        ]
+      }
+    },
+    {
+      "id": "rebuild-3",
+      "task_type": "功能优化",
+      "subject": "image",
+      "capability_family": "全文复原",
+      "state": "已有传输包",
+      "invariant": "底本和展开结果均按内容绑定",
+      "observable": "行为变更所依据的还原字节或底本冲突",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "rebuild",
+      "workflow_ids": [
+        "restore"
+      ],
+      "source_anchors": [
+        "sail/delta/restore.py",
+        "sail/wire/reader.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/restore.py",
+          "sail/wire/reader.py"
+        ],
+        "functions": [
+          "restore",
+          "parse"
+        ]
+      }
+    },
+    {
+      "id": "rebuild-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "image",
+      "capability_family": "全文复原",
+      "state": "已有传输包",
+      "invariant": "底本和展开结果均按内容绑定",
+      "observable": "兼容迁移所依据的还原字节或底本冲突",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "rebuild",
+      "workflow_ids": [
+        "restore"
+      ],
+      "source_anchors": [
+        "sail/delta/restore.py",
+        "sail/wire/reader.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/restore.py",
+          "sail/wire/reader.py"
+        ],
+        "functions": [
+          "restore",
+          "parse"
+        ]
+      }
+    },
+    {
+      "id": "rebuild-5",
+      "task_type": "质量保障",
+      "subject": "image",
+      "capability_family": "全文复原",
+      "state": "已有传输包",
+      "invariant": "底本和展开结果均按内容绑定",
+      "observable": "交叉验证所依据的还原字节或底本冲突",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "rebuild",
+      "workflow_ids": [
+        "restore"
+      ],
+      "source_anchors": [
+        "sail/delta/restore.py",
+        "sail/wire/reader.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/restore.py",
+          "sail/wire/reader.py"
+        ],
+        "functions": [
+          "restore",
+          "parse"
+        ]
+      }
+    },
+    {
+      "id": "rebuild-6",
+      "task_type": "项目维护",
+      "subject": "image",
+      "capability_family": "全文复原",
+      "state": "已有传输包",
+      "invariant": "底本和展开结果均按内容绑定",
+      "observable": "交接依据所依据的还原字节或底本冲突",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "rebuild",
+      "workflow_ids": [
+        "restore"
+      ],
+      "source_anchors": [
+        "sail/delta/restore.py",
+        "sail/wire/reader.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/restore.py",
+          "sail/wire/reader.py"
+        ],
+        "functions": [
+          "restore",
+          "parse"
+        ]
+      }
+    },
+    {
+      "id": "rebuild-7",
+      "task_type": "技术讨论",
+      "subject": "image",
+      "capability_family": "全文复原",
+      "state": "已有传输包",
+      "invariant": "底本和展开结果均按内容绑定",
+      "observable": "取舍依据所依据的还原字节或底本冲突",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "rebuild",
+      "workflow_ids": [
+        "restore"
+      ],
+      "source_anchors": [
+        "sail/delta/restore.py",
+        "sail/wire/reader.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/restore.py",
+          "sail/wire/reader.py"
+        ],
+        "functions": [
+          "restore",
+          "parse"
+        ]
+      }
+    },
+    {
+      "id": "rebuild-8",
+      "task_type": "问题排查与诊断",
+      "subject": "image",
+      "capability_family": "全文复原",
+      "state": "已有传输包",
+      "invariant": "底本和展开结果均按内容绑定",
+      "observable": "现场归因所依据的还原字节或底本冲突",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "rebuild",
+      "workflow_ids": [
+        "restore"
+      ],
+      "source_anchors": [
+        "sail/delta/restore.py",
+        "sail/wire/reader.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/restore.py",
+          "sail/wire/reader.py"
+        ],
+        "functions": [
+          "restore",
+          "parse"
+        ]
+      }
+    },
+    {
+      "id": "rebuild-9",
+      "task_type": "部署运维",
+      "subject": "image",
+      "capability_family": "全文复原",
+      "state": "已有传输包",
+      "invariant": "底本和展开结果均按内容绑定",
+      "observable": "运行约束所依据的还原字节或底本冲突",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "rebuild",
+      "workflow_ids": [
+        "restore"
+      ],
+      "source_anchors": [
+        "sail/delta/restore.py",
+        "sail/wire/reader.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/restore.py",
+          "sail/wire/reader.py"
+        ],
+        "functions": [
+          "restore",
+          "parse"
+        ]
+      }
+    },
+    {
+      "id": "rebuild-10",
+      "task_type": "泛Agent需求",
+      "subject": "image",
+      "capability_family": "全文复原",
+      "state": "已有传输包",
+      "invariant": "底本和展开结果均按内容绑定",
+      "observable": "材料整理所依据的还原字节或底本冲突",
+      "primary_mechanism": "snapshot_consistency",
+      "extension_seam_id": "rebuild",
+      "workflow_ids": [
+        "restore"
+      ],
+      "source_anchors": [
+        "sail/delta/restore.py",
+        "sail/wire/reader.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/delta/restore.py",
+          "sail/wire/reader.py"
+        ],
+        "functions": [
+          "restore",
+          "parse"
+        ]
+      }
+    },
+    {
+      "id": "accept-1",
+      "task_type": "功能开发",
+      "subject": "ticket",
+      "capability_family": "接单",
+      "state": "并发占席",
+      "invariant": "同一时点锁定双件和代号",
+      "observable": "来源扩展所依据的在途条目与席位拒绝",
+      "primary_mechanism": "concurrency",
+      "extension_seam_id": "accept",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/live/service.py",
+        "sail/live/activity.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/service.py",
+          "sail/live/activity.py"
+        ],
+        "functions": [
+          "run",
+          "accept"
+        ]
+      }
+    },
+    {
+      "id": "accept-2",
+      "task_type": "代码重构",
+      "subject": "ticket",
+      "capability_family": "接单",
+      "state": "并发占席",
+      "invariant": "同一时点锁定双件和代号",
+      "observable": "职责分离所依据的在途条目与席位拒绝",
+      "primary_mechanism": "concurrency",
+      "extension_seam_id": "accept",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/live/service.py",
+        "sail/live/activity.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/service.py",
+          "sail/live/activity.py"
+        ],
+        "functions": [
+          "run",
+          "accept"
+        ]
+      }
+    },
+    {
+      "id": "accept-3",
+      "task_type": "功能优化",
+      "subject": "ticket",
+      "capability_family": "接单",
+      "state": "并发占席",
+      "invariant": "同一时点锁定双件和代号",
+      "observable": "行为变更所依据的在途条目与席位拒绝",
+      "primary_mechanism": "concurrency",
+      "extension_seam_id": "accept",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/live/service.py",
+        "sail/live/activity.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/service.py",
+          "sail/live/activity.py"
+        ],
+        "functions": [
+          "run",
+          "accept"
+        ]
+      }
+    },
+    {
+      "id": "accept-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "ticket",
+      "capability_family": "接单",
+      "state": "并发占席",
+      "invariant": "同一时点锁定双件和代号",
+      "observable": "兼容迁移所依据的在途条目与席位拒绝",
+      "primary_mechanism": "concurrency",
+      "extension_seam_id": "accept",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/live/service.py",
+        "sail/live/activity.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/service.py",
+          "sail/live/activity.py"
+        ],
+        "functions": [
+          "run",
+          "accept"
+        ]
+      }
+    },
+    {
+      "id": "accept-5",
+      "task_type": "质量保障",
+      "subject": "ticket",
+      "capability_family": "接单",
+      "state": "并发占席",
+      "invariant": "同一时点锁定双件和代号",
+      "observable": "交叉验证所依据的在途条目与席位拒绝",
+      "primary_mechanism": "concurrency",
+      "extension_seam_id": "accept",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/live/service.py",
+        "sail/live/activity.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/service.py",
+          "sail/live/activity.py"
+        ],
+        "functions": [
+          "run",
+          "accept"
+        ]
+      }
+    },
+    {
+      "id": "accept-6",
+      "task_type": "项目维护",
+      "subject": "ticket",
+      "capability_family": "接单",
+      "state": "并发占席",
+      "invariant": "同一时点锁定双件和代号",
+      "observable": "交接依据所依据的在途条目与席位拒绝",
+      "primary_mechanism": "concurrency",
+      "extension_seam_id": "accept",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/live/service.py",
+        "sail/live/activity.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/service.py",
+          "sail/live/activity.py"
+        ],
+        "functions": [
+          "run",
+          "accept"
+        ]
+      }
+    },
+    {
+      "id": "accept-7",
+      "task_type": "技术讨论",
+      "subject": "ticket",
+      "capability_family": "接单",
+      "state": "并发占席",
+      "invariant": "同一时点锁定双件和代号",
+      "observable": "取舍依据所依据的在途条目与席位拒绝",
+      "primary_mechanism": "concurrency",
+      "extension_seam_id": "accept",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/live/service.py",
+        "sail/live/activity.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/service.py",
+          "sail/live/activity.py"
+        ],
+        "functions": [
+          "run",
+          "accept"
+        ]
+      }
+    },
+    {
+      "id": "accept-8",
+      "task_type": "问题排查与诊断",
+      "subject": "ticket",
+      "capability_family": "接单",
+      "state": "并发占席",
+      "invariant": "同一时点锁定双件和代号",
+      "observable": "现场归因所依据的在途条目与席位拒绝",
+      "primary_mechanism": "concurrency",
+      "extension_seam_id": "accept",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/live/service.py",
+        "sail/live/activity.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/service.py",
+          "sail/live/activity.py"
+        ],
+        "functions": [
+          "run",
+          "accept"
+        ]
+      }
+    },
+    {
+      "id": "accept-9",
+      "task_type": "部署运维",
+      "subject": "ticket",
+      "capability_family": "接单",
+      "state": "并发占席",
+      "invariant": "同一时点锁定双件和代号",
+      "observable": "运行约束所依据的在途条目与席位拒绝",
+      "primary_mechanism": "concurrency",
+      "extension_seam_id": "accept",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/live/service.py",
+        "sail/live/activity.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/service.py",
+          "sail/live/activity.py"
+        ],
+        "functions": [
+          "run",
+          "accept"
+        ]
+      }
+    },
+    {
+      "id": "accept-10",
+      "task_type": "泛Agent需求",
+      "subject": "ticket",
+      "capability_family": "接单",
+      "state": "并发占席",
+      "invariant": "同一时点锁定双件和代号",
+      "observable": "材料整理所依据的在途条目与席位拒绝",
+      "primary_mechanism": "concurrency",
+      "extension_seam_id": "accept",
+      "workflow_ids": [
+        "pack"
+      ],
+      "source_anchors": [
+        "sail/live/service.py",
+        "sail/live/activity.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/service.py",
+          "sail/live/activity.py"
+        ],
+        "functions": [
+          "run",
+          "accept"
+        ]
+      }
+    },
+    {
+      "id": "change-1",
+      "task_type": "功能开发",
+      "subject": "policy",
+      "capability_family": "在线切档",
+      "state": "旧代仍工作",
+      "invariant": "新档只影响后续单",
+      "observable": "来源扩展所依据的变更时间和请求代号",
+      "primary_mechanism": "state_machine",
+      "extension_seam_id": "change",
+      "workflow_ids": [
+        "switch"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "change",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "change-2",
+      "task_type": "代码重构",
+      "subject": "policy",
+      "capability_family": "在线切档",
+      "state": "旧代仍工作",
+      "invariant": "新档只影响后续单",
+      "observable": "职责分离所依据的变更时间和请求代号",
+      "primary_mechanism": "state_machine",
+      "extension_seam_id": "change",
+      "workflow_ids": [
+        "switch"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "change",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "change-3",
+      "task_type": "功能优化",
+      "subject": "policy",
+      "capability_family": "在线切档",
+      "state": "旧代仍工作",
+      "invariant": "新档只影响后续单",
+      "observable": "行为变更所依据的变更时间和请求代号",
+      "primary_mechanism": "state_machine",
+      "extension_seam_id": "change",
+      "workflow_ids": [
+        "switch"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "change",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "change-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "policy",
+      "capability_family": "在线切档",
+      "state": "旧代仍工作",
+      "invariant": "新档只影响后续单",
+      "observable": "兼容迁移所依据的变更时间和请求代号",
+      "primary_mechanism": "state_machine",
+      "extension_seam_id": "change",
+      "workflow_ids": [
+        "switch"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "change",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "change-5",
+      "task_type": "质量保障",
+      "subject": "policy",
+      "capability_family": "在线切档",
+      "state": "旧代仍工作",
+      "invariant": "新档只影响后续单",
+      "observable": "交叉验证所依据的变更时间和请求代号",
+      "primary_mechanism": "state_machine",
+      "extension_seam_id": "change",
+      "workflow_ids": [
+        "switch"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "change",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "change-6",
+      "task_type": "项目维护",
+      "subject": "policy",
+      "capability_family": "在线切档",
+      "state": "旧代仍工作",
+      "invariant": "新档只影响后续单",
+      "observable": "交接依据所依据的变更时间和请求代号",
+      "primary_mechanism": "state_machine",
+      "extension_seam_id": "change",
+      "workflow_ids": [
+        "switch"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "change",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "change-7",
+      "task_type": "技术讨论",
+      "subject": "policy",
+      "capability_family": "在线切档",
+      "state": "旧代仍工作",
+      "invariant": "新档只影响后续单",
+      "observable": "取舍依据所依据的变更时间和请求代号",
+      "primary_mechanism": "state_machine",
+      "extension_seam_id": "change",
+      "workflow_ids": [
+        "switch"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "change",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "change-8",
+      "task_type": "问题排查与诊断",
+      "subject": "policy",
+      "capability_family": "在线切档",
+      "state": "旧代仍工作",
+      "invariant": "新档只影响后续单",
+      "observable": "现场归因所依据的变更时间和请求代号",
+      "primary_mechanism": "state_machine",
+      "extension_seam_id": "change",
+      "workflow_ids": [
+        "switch"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "change",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "change-9",
+      "task_type": "部署运维",
+      "subject": "policy",
+      "capability_family": "在线切档",
+      "state": "旧代仍工作",
+      "invariant": "新档只影响后续单",
+      "observable": "运行约束所依据的变更时间和请求代号",
+      "primary_mechanism": "state_machine",
+      "extension_seam_id": "change",
+      "workflow_ids": [
+        "switch"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "change",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "change-10",
+      "task_type": "泛Agent需求",
+      "subject": "policy",
+      "capability_family": "在线切档",
+      "state": "旧代仍工作",
+      "invariant": "新档只影响后续单",
+      "observable": "材料整理所依据的变更时间和请求代号",
+      "primary_mechanism": "state_machine",
+      "extension_seam_id": "change",
+      "workflow_ids": [
+        "switch"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "change",
+          "run"
+        ]
+      }
+    },
+    {
+      "id": "return-1",
+      "task_type": "功能开发",
+      "subject": "policy",
+      "capability_family": "旧档恢复",
+      "state": "已有前档",
+      "invariant": "回退后代号前进",
+      "observable": "来源扩展所依据的原档与新代共存",
+      "primary_mechanism": "recovery_rollback",
+      "extension_seam_id": "return",
+      "workflow_ids": [
+        "undo"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/http/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/http/routes.py"
+        ],
+        "functions": [
+          "change",
+          "handle_route"
+        ]
+      }
+    },
+    {
+      "id": "return-2",
+      "task_type": "代码重构",
+      "subject": "policy",
+      "capability_family": "旧档恢复",
+      "state": "已有前档",
+      "invariant": "回退后代号前进",
+      "observable": "职责分离所依据的原档与新代共存",
+      "primary_mechanism": "recovery_rollback",
+      "extension_seam_id": "return",
+      "workflow_ids": [
+        "undo"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/http/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/http/routes.py"
+        ],
+        "functions": [
+          "change",
+          "handle_route"
+        ]
+      }
+    },
+    {
+      "id": "return-3",
+      "task_type": "功能优化",
+      "subject": "policy",
+      "capability_family": "旧档恢复",
+      "state": "已有前档",
+      "invariant": "回退后代号前进",
+      "observable": "行为变更所依据的原档与新代共存",
+      "primary_mechanism": "recovery_rollback",
+      "extension_seam_id": "return",
+      "workflow_ids": [
+        "undo"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/http/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/http/routes.py"
+        ],
+        "functions": [
+          "change",
+          "handle_route"
+        ]
+      }
+    },
+    {
+      "id": "return-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "policy",
+      "capability_family": "旧档恢复",
+      "state": "已有前档",
+      "invariant": "回退后代号前进",
+      "observable": "兼容迁移所依据的原档与新代共存",
+      "primary_mechanism": "recovery_rollback",
+      "extension_seam_id": "return",
+      "workflow_ids": [
+        "undo"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/http/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/http/routes.py"
+        ],
+        "functions": [
+          "change",
+          "handle_route"
+        ]
+      }
+    },
+    {
+      "id": "return-5",
+      "task_type": "质量保障",
+      "subject": "policy",
+      "capability_family": "旧档恢复",
+      "state": "已有前档",
+      "invariant": "回退后代号前进",
+      "observable": "交叉验证所依据的原档与新代共存",
+      "primary_mechanism": "recovery_rollback",
+      "extension_seam_id": "return",
+      "workflow_ids": [
+        "undo"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/http/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/http/routes.py"
+        ],
+        "functions": [
+          "change",
+          "handle_route"
+        ]
+      }
+    },
+    {
+      "id": "return-6",
+      "task_type": "项目维护",
+      "subject": "policy",
+      "capability_family": "旧档恢复",
+      "state": "已有前档",
+      "invariant": "回退后代号前进",
+      "observable": "交接依据所依据的原档与新代共存",
+      "primary_mechanism": "recovery_rollback",
+      "extension_seam_id": "return",
+      "workflow_ids": [
+        "undo"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/http/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/http/routes.py"
+        ],
+        "functions": [
+          "change",
+          "handle_route"
+        ]
+      }
+    },
+    {
+      "id": "return-7",
+      "task_type": "技术讨论",
+      "subject": "policy",
+      "capability_family": "旧档恢复",
+      "state": "已有前档",
+      "invariant": "回退后代号前进",
+      "observable": "取舍依据所依据的原档与新代共存",
+      "primary_mechanism": "recovery_rollback",
+      "extension_seam_id": "return",
+      "workflow_ids": [
+        "undo"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/http/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/http/routes.py"
+        ],
+        "functions": [
+          "change",
+          "handle_route"
+        ]
+      }
+    },
+    {
+      "id": "return-8",
+      "task_type": "问题排查与诊断",
+      "subject": "policy",
+      "capability_family": "旧档恢复",
+      "state": "已有前档",
+      "invariant": "回退后代号前进",
+      "observable": "现场归因所依据的原档与新代共存",
+      "primary_mechanism": "recovery_rollback",
+      "extension_seam_id": "return",
+      "workflow_ids": [
+        "undo"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/http/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/http/routes.py"
+        ],
+        "functions": [
+          "change",
+          "handle_route"
+        ]
+      }
+    },
+    {
+      "id": "return-9",
+      "task_type": "部署运维",
+      "subject": "policy",
+      "capability_family": "旧档恢复",
+      "state": "已有前档",
+      "invariant": "回退后代号前进",
+      "observable": "运行约束所依据的原档与新代共存",
+      "primary_mechanism": "recovery_rollback",
+      "extension_seam_id": "return",
+      "workflow_ids": [
+        "undo"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/http/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/http/routes.py"
+        ],
+        "functions": [
+          "change",
+          "handle_route"
+        ]
+      }
+    },
+    {
+      "id": "return-10",
+      "task_type": "泛Agent需求",
+      "subject": "policy",
+      "capability_family": "旧档恢复",
+      "state": "已有前档",
+      "invariant": "回退后代号前进",
+      "observable": "材料整理所依据的原档与新代共存",
+      "primary_mechanism": "recovery_rollback",
+      "extension_seam_id": "return",
+      "workflow_ids": [
+        "undo"
+      ],
+      "source_anchors": [
+        "sail/live/policy.py",
+        "sail/http/routes.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/policy.py",
+          "sail/http/routes.py"
+        ],
+        "functions": [
+          "change",
+          "handle_route"
+        ]
+      }
+    },
+    {
+      "id": "history-1",
+      "task_type": "功能开发",
+      "subject": "receipt",
+      "capability_family": "现场留痕",
+      "state": "记录滚动",
+      "invariant": "按结束顺序保留末128份",
+      "observable": "来源扩展所依据的状态与单调时间",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "history",
+      "workflow_ids": [
+        "live"
+      ],
+      "source_anchors": [
+        "sail/live/activity.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/activity.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "finish",
+          "status"
+        ]
+      }
+    },
+    {
+      "id": "history-2",
+      "task_type": "代码重构",
+      "subject": "receipt",
+      "capability_family": "现场留痕",
+      "state": "记录滚动",
+      "invariant": "按结束顺序保留末128份",
+      "observable": "职责分离所依据的状态与单调时间",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "history",
+      "workflow_ids": [
+        "live"
+      ],
+      "source_anchors": [
+        "sail/live/activity.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/activity.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "finish",
+          "status"
+        ]
+      }
+    },
+    {
+      "id": "history-3",
+      "task_type": "功能优化",
+      "subject": "receipt",
+      "capability_family": "现场留痕",
+      "state": "记录滚动",
+      "invariant": "按结束顺序保留末128份",
+      "observable": "行为变更所依据的状态与单调时间",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "history",
+      "workflow_ids": [
+        "live"
+      ],
+      "source_anchors": [
+        "sail/live/activity.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/activity.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "finish",
+          "status"
+        ]
+      }
+    },
+    {
+      "id": "history-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "receipt",
+      "capability_family": "现场留痕",
+      "state": "记录滚动",
+      "invariant": "按结束顺序保留末128份",
+      "observable": "兼容迁移所依据的状态与单调时间",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "history",
+      "workflow_ids": [
+        "live"
+      ],
+      "source_anchors": [
+        "sail/live/activity.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/activity.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "finish",
+          "status"
+        ]
+      }
+    },
+    {
+      "id": "history-5",
+      "task_type": "质量保障",
+      "subject": "receipt",
+      "capability_family": "现场留痕",
+      "state": "记录滚动",
+      "invariant": "按结束顺序保留末128份",
+      "observable": "交叉验证所依据的状态与单调时间",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "history",
+      "workflow_ids": [
+        "live"
+      ],
+      "source_anchors": [
+        "sail/live/activity.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/activity.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "finish",
+          "status"
+        ]
+      }
+    },
+    {
+      "id": "history-6",
+      "task_type": "项目维护",
+      "subject": "receipt",
+      "capability_family": "现场留痕",
+      "state": "记录滚动",
+      "invariant": "按结束顺序保留末128份",
+      "observable": "交接依据所依据的状态与单调时间",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "history",
+      "workflow_ids": [
+        "live"
+      ],
+      "source_anchors": [
+        "sail/live/activity.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/activity.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "finish",
+          "status"
+        ]
+      }
+    },
+    {
+      "id": "history-7",
+      "task_type": "技术讨论",
+      "subject": "receipt",
+      "capability_family": "现场留痕",
+      "state": "记录滚动",
+      "invariant": "按结束顺序保留末128份",
+      "observable": "取舍依据所依据的状态与单调时间",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "history",
+      "workflow_ids": [
+        "live"
+      ],
+      "source_anchors": [
+        "sail/live/activity.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/activity.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "finish",
+          "status"
+        ]
+      }
+    },
+    {
+      "id": "history-8",
+      "task_type": "问题排查与诊断",
+      "subject": "receipt",
+      "capability_family": "现场留痕",
+      "state": "记录滚动",
+      "invariant": "按结束顺序保留末128份",
+      "observable": "现场归因所依据的状态与单调时间",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "history",
+      "workflow_ids": [
+        "live"
+      ],
+      "source_anchors": [
+        "sail/live/activity.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/activity.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "finish",
+          "status"
+        ]
+      }
+    },
+    {
+      "id": "history-9",
+      "task_type": "部署运维",
+      "subject": "receipt",
+      "capability_family": "现场留痕",
+      "state": "记录滚动",
+      "invariant": "按结束顺序保留末128份",
+      "observable": "运行约束所依据的状态与单调时间",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "history",
+      "workflow_ids": [
+        "live"
+      ],
+      "source_anchors": [
+        "sail/live/activity.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/activity.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "finish",
+          "status"
+        ]
+      }
+    },
+    {
+      "id": "history-10",
+      "task_type": "泛Agent需求",
+      "subject": "receipt",
+      "capability_family": "现场留痕",
+      "state": "记录滚动",
+      "invariant": "按结束顺序保留末128份",
+      "observable": "材料整理所依据的状态与单调时间",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "history",
+      "workflow_ids": [
+        "live"
+      ],
+      "source_anchors": [
+        "sail/live/activity.py",
+        "sail/live/service.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "sail/live/activity.py",
+          "sail/live/service.py"
+        ],
+        "functions": [
+          "finish",
+          "status"
+        ]
+      }
+    },
+    {
+      "id": "sampling-1",
+      "task_type": "功能开发",
+      "subject": "window",
+      "capability_family": "带载比较",
+      "state": "持续收取",
+      "invariant": "实收时间包含网络传送",
+      "observable": "来源扩展所依据的分窗耗时和包摘要",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "sampling",
+      "workflow_ids": [
+        "stream"
+      ],
+      "source_anchors": [
+        "client/load.py",
+        "sail/live/process.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "client/load.py",
+          "sail/live/process.py"
+        ],
+        "functions": [
+          "drive",
+          "sample"
+        ]
+      }
+    },
+    {
+      "id": "sampling-2",
+      "task_type": "代码重构",
+      "subject": "window",
+      "capability_family": "带载比较",
+      "state": "持续收取",
+      "invariant": "实收时间包含网络传送",
+      "observable": "职责分离所依据的分窗耗时和包摘要",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "sampling",
+      "workflow_ids": [
+        "stream"
+      ],
+      "source_anchors": [
+        "client/load.py",
+        "sail/live/process.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "client/load.py",
+          "sail/live/process.py"
+        ],
+        "functions": [
+          "drive",
+          "sample"
+        ]
+      }
+    },
+    {
+      "id": "sampling-3",
+      "task_type": "功能优化",
+      "subject": "window",
+      "capability_family": "带载比较",
+      "state": "持续收取",
+      "invariant": "实收时间包含网络传送",
+      "observable": "行为变更所依据的分窗耗时和包摘要",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "sampling",
+      "workflow_ids": [
+        "stream"
+      ],
+      "source_anchors": [
+        "client/load.py",
+        "sail/live/process.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "client/load.py",
+          "sail/live/process.py"
+        ],
+        "functions": [
+          "drive",
+          "sample"
+        ]
+      }
+    },
+    {
+      "id": "sampling-4",
+      "task_type": "依赖升级与迁移",
+      "subject": "window",
+      "capability_family": "带载比较",
+      "state": "持续收取",
+      "invariant": "实收时间包含网络传送",
+      "observable": "兼容迁移所依据的分窗耗时和包摘要",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "sampling",
+      "workflow_ids": [
+        "stream"
+      ],
+      "source_anchors": [
+        "client/load.py",
+        "sail/live/process.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "client/load.py",
+          "sail/live/process.py"
+        ],
+        "functions": [
+          "drive",
+          "sample"
+        ]
+      }
+    },
+    {
+      "id": "sampling-5",
+      "task_type": "质量保障",
+      "subject": "window",
+      "capability_family": "带载比较",
+      "state": "持续收取",
+      "invariant": "实收时间包含网络传送",
+      "observable": "交叉验证所依据的分窗耗时和包摘要",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "sampling",
+      "workflow_ids": [
+        "stream"
+      ],
+      "source_anchors": [
+        "client/load.py",
+        "sail/live/process.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "client/load.py",
+          "sail/live/process.py"
+        ],
+        "functions": [
+          "drive",
+          "sample"
+        ]
+      }
+    },
+    {
+      "id": "sampling-6",
+      "task_type": "项目维护",
+      "subject": "window",
+      "capability_family": "带载比较",
+      "state": "持续收取",
+      "invariant": "实收时间包含网络传送",
+      "observable": "交接依据所依据的分窗耗时和包摘要",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "sampling",
+      "workflow_ids": [
+        "stream"
+      ],
+      "source_anchors": [
+        "client/load.py",
+        "sail/live/process.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "client/load.py",
+          "sail/live/process.py"
+        ],
+        "functions": [
+          "drive",
+          "sample"
+        ]
+      }
+    },
+    {
+      "id": "sampling-7",
+      "task_type": "技术讨论",
+      "subject": "window",
+      "capability_family": "带载比较",
+      "state": "持续收取",
+      "invariant": "实收时间包含网络传送",
+      "observable": "取舍依据所依据的分窗耗时和包摘要",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "sampling",
+      "workflow_ids": [
+        "stream"
+      ],
+      "source_anchors": [
+        "client/load.py",
+        "sail/live/process.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "client/load.py",
+          "sail/live/process.py"
+        ],
+        "functions": [
+          "drive",
+          "sample"
+        ]
+      }
+    },
+    {
+      "id": "sampling-8",
+      "task_type": "问题排查与诊断",
+      "subject": "window",
+      "capability_family": "带载比较",
+      "state": "持续收取",
+      "invariant": "实收时间包含网络传送",
+      "observable": "现场归因所依据的分窗耗时和包摘要",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "sampling",
+      "workflow_ids": [
+        "stream"
+      ],
+      "source_anchors": [
+        "client/load.py",
+        "sail/live/process.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "client/load.py",
+          "sail/live/process.py"
+        ],
+        "functions": [
+          "drive",
+          "sample"
+        ]
+      }
+    },
+    {
+      "id": "sampling-9",
+      "task_type": "部署运维",
+      "subject": "window",
+      "capability_family": "带载比较",
+      "state": "持续收取",
+      "invariant": "实收时间包含网络传送",
+      "observable": "运行约束所依据的分窗耗时和包摘要",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "sampling",
+      "workflow_ids": [
+        "stream"
+      ],
+      "source_anchors": [
+        "client/load.py",
+        "sail/live/process.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "client/load.py",
+          "sail/live/process.py"
+        ],
+        "functions": [
+          "drive",
+          "sample"
+        ]
+      }
+    },
+    {
+      "id": "sampling-10",
+      "task_type": "泛Agent需求",
+      "subject": "window",
+      "capability_family": "带载比较",
+      "state": "持续收取",
+      "invariant": "实收时间包含网络传送",
+      "observable": "材料整理所依据的分窗耗时和包摘要",
+      "primary_mechanism": "time_semantics",
+      "extension_seam_id": "sampling",
+      "workflow_ids": [
+        "stream"
+      ],
+      "source_anchors": [
+        "client/load.py",
+        "sail/live/process.py"
+      ],
+      "existing_touch_points": {
+        "files": [
+          "client/load.py",
+          "sail/live/process.py"
+        ],
+        "functions": [
+          "drive",
+          "sample"
+        ]
+      }
+    }
+  ]
+}

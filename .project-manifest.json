@@ -1,0 +1,353 @@
+{
+  "name": "Patchsail",
+  "project_shape": "fullstack",
+  "modules": [
+    {
+      "id": "http",
+      "name": "HTTP 参数、类型与响应约定",
+      "files": [
+        "serve.py",
+        "sail/http/request.py",
+        "sail/http/response.py",
+        "sail/http/routes.py"
+      ]
+    },
+    {
+      "id": "materials",
+      "name": "装入与按号读取",
+      "files": [
+        "sail/http/materials.py",
+        "sail/objects/samples.py"
+      ]
+    },
+    {
+      "id": "image",
+      "name": "原件边界、分块和摘要",
+      "files": [
+        "sail/objects/image.py",
+        "sail/errors.py"
+      ]
+    },
+    {
+      "id": "catalog",
+      "name": "目录、容量和件号",
+      "files": [
+        "sail/objects/catalog.py"
+      ]
+    },
+    {
+      "id": "match",
+      "name": "底本匹配和相邻段合并",
+      "files": [
+        "sail/delta/lookup.py",
+        "sail/delta/spans.py",
+        "sail/delta/plan.py"
+      ]
+    },
+    {
+      "id": "wire",
+      "name": "包编码、游标与解析",
+      "files": [
+        "sail/wire/encoder.py",
+        "sail/wire/layout.py",
+        "sail/wire/reader.py"
+      ]
+    },
+    {
+      "id": "receive",
+      "name": "选择底本、展开与交付",
+      "files": [
+        "sail/delta/restore.py",
+        "sail/http/transfers.py"
+      ]
+    },
+    {
+      "id": "policy",
+      "name": "档位、代号与回退",
+      "files": [
+        "sail/live/policy.py"
+      ]
+    },
+    {
+      "id": "service",
+      "name": "接单与席位释放",
+      "files": [
+        "sail/live/service.py",
+        "sail/live/activity.py"
+      ]
+    },
+    {
+      "id": "observe",
+      "name": "进程采样与客户端测量",
+      "files": [
+        "sail/live/process.py",
+        "client/link.py",
+        "client/load.py",
+        "client/local.py",
+        "client/example.py"
+      ]
+    },
+    {
+      "id": "surface",
+      "name": "交互与在线反馈",
+      "files": [
+        "web/index.html",
+        "web/design.css",
+        "web/app.js",
+        "web/io.js",
+        "web/live.js",
+        "web/materials.js",
+        "web/transfer.js"
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "sample",
+      "name": "装入样本",
+      "entry": "POST sample",
+      "module_ids": [
+        "http",
+        "materials",
+        "image",
+        "catalog"
+      ],
+      "steps": [
+        "按块序合成",
+        "校验尺寸",
+        "登记新件"
+      ],
+      "success": "返回件号和摘要",
+      "failure": "双列块数为奇数",
+      "verification": "python3 -m client.example sample"
+    },
+    {
+      "id": "upload",
+      "name": "上传原件",
+      "entry": "POST item",
+      "module_ids": [
+        "http",
+        "materials",
+        "image",
+        "catalog"
+      ],
+      "steps": [
+        "收取原文",
+        "计算摘要",
+        "检查总量"
+      ],
+      "success": "返回上传件号",
+      "failure": "大于单件限制",
+      "verification": "python3 -m client.example upload"
+    },
+    {
+      "id": "replace",
+      "name": "原位换版",
+      "entry": "POST sample expected>0",
+      "module_ids": [
+        "http",
+        "materials",
+        "image",
+        "catalog"
+      ],
+      "steps": [
+        "生成新内容",
+        "核对旧件号",
+        "替换引用"
+      ],
+      "success": "同名获得新件号",
+      "failure": "过期写入",
+      "verification": "python3 -m client.example replace"
+    },
+    {
+      "id": "download",
+      "name": "取回当前件",
+      "entry": "GET item",
+      "module_ids": [
+        "http",
+        "materials",
+        "catalog"
+      ],
+      "steps": [
+        "核对名称与件号",
+        "发送原件"
+      ],
+      "success": "收到指定字节",
+      "failure": "件号错位",
+      "verification": "python3 -m client.example download"
+    },
+    {
+      "id": "drop",
+      "name": "撤下原件",
+      "entry": "POST drop",
+      "module_ids": [
+        "http",
+        "materials",
+        "catalog"
+      ],
+      "steps": [
+        "校验当前身份",
+        "释放目录额度"
+      ],
+      "success": "返回撤下件信息",
+      "failure": "缺件或已改版",
+      "verification": "python3 -m client.example drop"
+    },
+    {
+      "id": "pack",
+      "name": "传送增量",
+      "entry": "POST pack",
+      "module_ids": [
+        "http",
+        "service",
+        "catalog",
+        "policy",
+        "image",
+        "match",
+        "wire",
+        "receive"
+      ],
+      "steps": [
+        "锁定两件和档位",
+        "选取来源",
+        "交付校验包"
+      ],
+      "success": "下载完整包",
+      "failure": "席位用尽",
+      "verification": "python3 -m client.example pack"
+    },
+    {
+      "id": "inspect",
+      "name": "核对包内容",
+      "entry": "POST inspect",
+      "module_ids": [
+        "http",
+        "service",
+        "wire",
+        "receive"
+      ],
+      "steps": [
+        "校验整体",
+        "逐段检查",
+        "统计两类字节"
+      ],
+      "success": "返回来源和目标摘要",
+      "failure": "包尾截断",
+      "verification": "python3 -m client.example inspect"
+    },
+    {
+      "id": "restore",
+      "name": "接收复原",
+      "entry": "POST restore",
+      "module_ids": [
+        "http",
+        "service",
+        "catalog",
+        "wire",
+        "receive"
+      ],
+      "steps": [
+        "验证底本",
+        "组装原文",
+        "核对目标"
+      ],
+      "success": "交付已核对全文",
+      "failure": "同长异内容",
+      "verification": "python3 -m client.example restore"
+    },
+    {
+      "id": "switch",
+      "name": "更换检索策略",
+      "entry": "POST switch",
+      "module_ids": [
+        "http",
+        "policy",
+        "service",
+        "match"
+      ],
+      "steps": [
+        "比较代号",
+        "切换策略",
+        "再制包"
+      ],
+      "success": "新请求使用新代",
+      "failure": "重复档位",
+      "verification": "python3 -m client.example switch"
+    },
+    {
+      "id": "undo",
+      "name": "回到上一档",
+      "entry": "POST undo",
+      "module_ids": [
+        "http",
+        "service",
+        "policy",
+        "match"
+      ],
+      "steps": [
+        "核对上次变更",
+        "分配新代",
+        "重做传输"
+      ],
+      "success": "恢复旧策略并保留代号前进",
+      "failure": "无前档",
+      "verification": "python3 -m client.example undo"
+    },
+    {
+      "id": "live",
+      "name": "核对现场",
+      "entry": "GET live",
+      "module_ids": [
+        "http",
+        "service",
+        "observe",
+        "catalog",
+        "policy"
+      ],
+      "steps": [
+        "读取进程",
+        "采集在途和完成记录",
+        "按请求号核对"
+      ],
+      "success": "返回运行快照",
+      "failure": "短请求可能错过在途采样",
+      "verification": "python3 -m client.example live"
+    },
+    {
+      "id": "stream",
+      "name": "连续传输",
+      "entry": "HTTP client.load",
+      "module_ids": [
+        "observe",
+        "http",
+        "service",
+        "match",
+        "policy",
+        "wire"
+      ],
+      "steps": [
+        "发送并发制包",
+        "带载切换和退回",
+        "收集窗口"
+      ],
+      "success": "各窗口耗时及下载摘要",
+      "failure": "窗口过短无法变更",
+      "verification": "python3 -m client.load edit 1024 2 16 plain"
+    }
+  ],
+  "complexity": {
+    "mechanisms": [
+      "capacity",
+      "versioning_audit",
+      "snapshot_consistency",
+      "resource_lifecycle",
+      "concurrency",
+      "policy_rules",
+      "export_freeze",
+      "error_propagation",
+      "recovery_rollback",
+      "time_semantics",
+      "lineage"
+    ]
+  }
+}

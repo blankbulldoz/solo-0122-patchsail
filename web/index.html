@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>缀帆 · 增量传输</title>
+    <link rel="stylesheet" href="/design.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap strip">
+        <div class="brand">
+          <svg
+            width="34"
+            height="34"
+            viewBox="0 0 36 36"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path d="M3 26 18 3v23Z" fill="#f6b557" />
+            <path d="M21 10 33 26H21Z" fill="#ebf1ff" />
+            <path d="M3 29h30l-5 4H8Z" fill="#f6b557" /></svg
+          >缀帆 <span>文件增量传输</span>
+        </div>
+        <div class="online">
+          <i></i><span id="health">连接中</span><code id="proc"></code>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <div>
+          <h1>传输工作台</h1>
+          <p>选取两份文件生成增量包，或用已有底本还原收到的文件。</p>
+        </div>
+        <button id="seed">载入示例文件</button>
+      </div>
+      <div class="columns">
+        <section id="library">
+          <div class="row">
+            <h2>原件区</h2>
+            <button id="add" class="small">＋ 装入</button>
+          </div>
+          <div id="items"></div>
+          <div class="foot">
+            <span id="space"></span><span>进程内保存</span>
+          </div>
+        </section>
+        <section id="station">
+          <div class="tabs">
+            <button id="packing" class="selected">制作增量包</button
+            ><button id="receiving">查包与复原</button>
+          </div>
+          <div class="flow">
+            <label>接收方底本<select id="base"></select></label
+            ><label id="goal">目标文件<select id="target"></select></label>
+            <div id="incoming" hidden>
+              <label>收到的增量包<input type="file" id="packet" /></label
+              ><button class="small" id="inspect">校验包内容</button>
+            </div>
+            <div id="outcome" aria-live="polite">
+              按 1 KiB 分块，可复用的内容从底本读取。
+            </div>
+            <button class="primary" id="produce" disabled>
+              制作并下载增量包 ↓
+            </button>
+          </div>
+        </section>
+        <section id="control">
+          <div class="row">
+            <h2>在线策略</h2>
+            <b id="epoch"></b>
+          </div>
+          <div id="strategy"></div>
+          <p id="explain"></p>
+          <div class="well">
+            <div class="row">
+              <span>计算席位</span><strong id="seats"></strong>
+            </div>
+            <div id="slots"></div>
+            <small id="memory"></small>
+          </div>
+          <button id="change" disabled>切换档位</button
+          ><button id="undo" disabled class="link">退回上一档</button>
+        </section>
+      </div>
+      <section class="log">
+        <div class="row">
+          <h2>处理记录</h2>
+          <small>最近 128 次 · 每秒刷新</small>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>请求号</th>
+                <th>操作</th>
+                <th>原件与件号</th>
+                <th>接单策略</th>
+                <th>复用字节</th>
+                <th>服务耗时</th>
+                <th>状态</th>
+              </tr>
+            </thead>
+            <tbody id="log"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+    <dialog id="editor">
+      <form id="form">
+        <div class="row">
+          <h2 id="caption">装入原件</h2>
+          <button type="button" class="link" id="close">关闭</button>
+        </div>
+        <label
+          >名称<input
+            id="filename"
+            pattern="[A-Za-z0-9_\-]{1,32}"
+            placeholder="英文、数字、短横线或下划线"
+            required /></label
+        ><label>来源<select id="pattern"></select></label
+        ><label id="amount"
+          >块数（每块 1 KiB）<input
+            type="number"
+            min="1"
+            max="8192"
+            value="4096"
+            id="blocks" /></label
+        ><label id="filebox" hidden
+          >待上传文件<input type="file" id="upload"
+        /></label>
+        <p id="error"></p>
+        <button class="primary" id="save">确认装入</button>
+      </form>
+    </dialog>
+    <div id="notice" role="status" hidden></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

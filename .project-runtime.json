@@ -1,0 +1,62 @@
+{
+  "language": "HTML + Python",
+  "project_shape": "fullstack",
+  "source_extensions": [
+    ".py",
+    ".html",
+    ".css",
+    ".js"
+  ],
+  "build_command": "python3 -m compileall -q sail client serve.py",
+  "testing": "deferred",
+  "workflow_checks": [
+    {
+      "workflow_id": "sample",
+      "command": "python3 -m client.example sample"
+    },
+    {
+      "workflow_id": "upload",
+      "command": "python3 -m client.example upload"
+    },
+    {
+      "workflow_id": "replace",
+      "command": "python3 -m client.example replace"
+    },
+    {
+      "workflow_id": "download",
+      "command": "python3 -m client.example download"
+    },
+    {
+      "workflow_id": "drop",
+      "command": "python3 -m client.example drop"
+    },
+    {
+      "workflow_id": "pack",
+      "command": "python3 -m client.example pack"
+    },
+    {
+      "workflow_id": "inspect",
+      "command": "python3 -m client.example inspect"
+    },
+    {
+      "workflow_id": "restore",
+      "command": "python3 -m client.example restore"
+    },
+    {
+      "workflow_id": "switch",
+      "command": "python3 -m client.example switch"
+    },
+    {
+      "workflow_id": "undo",
+      "command": "python3 -m client.example undo"
+    },
+    {
+      "workflow_id": "live",
+      "command": "python3 -m client.example live"
+    },
+    {
+      "workflow_id": "stream",
+      "command": "python3 -m client.load edit 1024 2 16 plain"
+    }
+  ]
+}
